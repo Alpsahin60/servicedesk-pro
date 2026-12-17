@@ -1,154 +1,116 @@
 # ServiceDesk Pro
 
-A small fullstack IT ticket system built as a portfolio / learning project with
-**Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4**, and **Prisma 6**
-on **SQLite**. Demonstrates credentials-based auth, role-aware routing, React
-Server Components, and a Server Action for data mutation.
+A fullstack IT ticket system built as a **demonstration project** with
+**Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4**, **Prisma 6** and **SQLite**.
+It shows a security-first implementation of core ITIL practices: incident intake, priority from
+impact × urgency, team routing, service-hour deadlines, audit trail and role-based access.
 
-> This is a work-in-progress portfolio repo, not a production system. See
-> [Status / TODO](#status--todo) below for an honest list of what is and isn't
-> wired up yet.
-
----
+> Demonstration project, not a hosted product. See [docs/SECURITY.md](docs/SECURITY.md) for the
+> security log (threats, measures, test evidence, residual risks).
 
 ## Features
 
-- **Credentials auth** (NextAuth v4) with bcrypt-hashed passwords and JWT sessions.
-- **Three seeded demo roles** — `ADMIN`, `AGENT`, `USER` — backed by a `role`
-  column on `User`.
-- **Role-aware ticket list**: regular users see only their own tickets;
-  agents / admins see all tickets.
-- **Create tickets** via a typed React **Server Action** (`app/tickets/new/actions.ts`).
-- **Ticket detail view** with description, metadata sidebar (status, priority,
-  category) and people sidebar (requestor, assignee).
-- **Admin page** with read-only tables of users and categories, gated by an
-  `ADMIN` role check.
-- **Dark UI** as default (Tailwind v4 design tokens, `glass-card` accents,
-  Lucide icons).
+- **Sign-in** with NextAuth (credentials, JWT sessions of 8 h). Login attempts are rate-limited per
+  account and per IP, timing is equalized for unknown accounts, roles are re-checked against the
+  database every 5 minutes.
+- **Roles** `ADMIN`, `AGENT`, `USER`. Users see only their own tickets; staff see all. One central rule,
+  `ticketScope()` in `lib/tickets.ts`, is used by the list, detail page, comments, dashboard and CSV export.
+- **Ticket intake** with mandatory category, impact and urgency. The **priority is calculated**
+  (ITIL matrix), never chosen freely.
+- **Routing**: every category belongs to exactly one team; new tickets are assigned automatically to the
+  team member with the fewest active tickets.
+- **Deadlines**: due date from priority in business hours (Mon–Fri 08:00–17:00 server time); overdue
+  tickets are flagged.
+- **Workflow**: validated status transitions, `resolvedAt` tracking, comments with access check.
+- **Traceability**: assignment history with mandatory reason (makes the re-routing rate measurable) and an
+  append-only audit log.
+- **Ticket list** with search, status filter, "assigned to me", pagination and **CSV export**
+  (second way to get your data out, protected against spreadsheet formula injection).
+- **Dashboard** with real, role-scoped numbers.
 
-## Tech Stack
+## Tech stack
 
 | Area | Choice |
 | --- | --- |
-| Framework | Next.js 16 (App Router) |
-| UI runtime | React 19 |
-| Language | TypeScript 5 |
+| Framework | Next.js 16 (App Router, `proxy.ts`) |
+| Language | TypeScript 5, React 19 |
 | Styling | Tailwind CSS 4 |
-| Database | Prisma 6 + SQLite (`prisma/dev.db`) |
-| Auth | NextAuth v4 (Credentials, JWT, `@next-auth/prisma-adapter`) |
-| Hashing | bcryptjs |
-| Icons | lucide-react |
+| Database | Prisma 6 + SQLite |
+| Auth | NextAuth v4 (Credentials, JWT) |
+| Validation | zod |
+| Tests | Vitest (real SQLite test database) |
 
-## Getting Started
+## Getting started
 
-### Prerequisites
-
-- Node.js 20+
-- npm 10+
-
-### Setup
+Prerequisites: Node.js 20+ (22 recommended), npm 10+.
 
 ```bash
-npm install
-npx prisma db push      # create the SQLite schema
-npx prisma db seed      # seed demo accounts, categories, sample tickets
-npm run dev             # http://localhost:3000
+npm ci
+cp .env.example .env     # then fill in the values, see below
+npx prisma db push       # create the SQLite schema
+npx prisma db seed       # demo teams, categories, accounts, sample tickets
+npm run dev              # http://localhost:3000
 ```
 
-Copy `.env.example` to `.env` (never committed) and fill in the values. Generate the
-secret yourself, e.g. `openssl rand -base64 32`:
+`.env` (never committed):
 
 ```env
-DATABASE_URL="file:./prisma/dev.db"
-NEXTAUTH_SECRET=""   # required, generate with: openssl rand -base64 32
+DATABASE_URL="file:./dev.db"
 NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET=""   # required; generate with: openssl rand -base64 32
 ```
 
-### Demo accounts
+The seeder creates three demo accounts (`admin@`, `agent@`, `user@example.com`). It **generates a random
+password and prints it once**; set `SEED_PASSWORD` to choose your own. It refuses to run with
+`NODE_ENV=production`.
 
-The seeder creates three accounts. It generates a random password and prints it once to the console (set `SEED_PASSWORD` to choose your own).
-
-| Role  | Email                 |
-| ----- | --------------------- |
-| Admin | `admin@example.com`   |
-| Agent | `agent@example.com`   |
-| User  | `user@example.com`    |
-
-> The login form is intentionally empty; enter one of the dev-only accounts above. The seeder refuses to run with `NODE_ENV=production`.
-
-### Scripts
+## Scripts
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Next.js dev server |
-| `npm run build` | Production build |
-| `npm run start` | Run production build |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build / run |
 | `npm run lint` | ESLint |
-| `npx prisma studio` | Browse the local SQLite DB |
+| `npm test` | Vitest (creates a throw-away SQLite database, never touches your data) |
+| `npx prisma studio` | Browse the database |
 
-## Project Structure
+## Operations and handover
+
+**Production checklist**
+
+1. Set `NEXTAUTH_URL` (https) and a strong `NEXTAUTH_SECRET` in the environment, not in files.
+2. Serve over HTTPS only (HSTS and secure cookies are enabled automatically with an https `NEXTAUTH_URL`).
+3. Do not run the seeder; create real accounts. Remove all demo accounts.
+4. SQLite fits a single instance. For several instances, move to Postgres and replace the in-memory
+   login rate limiter (`lib/rate-limit.ts`) with a shared store.
+5. Run `npm audit` and `npm test` before every deployment.
+
+**Backup** (the database is one file; stop the app or use SQLite's online backup):
+
+```bash
+sqlite3 prisma/dev.db ".backup 'backup-YYYY-MM-DD.db'"
+```
+
+**Restore**: stop the app, replace the database file with the backup, start the app.
+
+**Your data stays yours**: tickets can be exported at any time as CSV (button on the ticket list, or
+`GET /api/tickets/export`, same filters and permissions as the list).
+
+**Secret rotation**: changing `NEXTAUTH_SECRET` signs out every user. Do this if a leak is suspected.
+
+## Project structure
 
 ```
-app/
-  api/auth/[...nextauth]/route.ts   NextAuth handler
-  admin/page.tsx                    Admin page (users + categories, read-only)
-  login/page.tsx                    Sign-in form
-  tickets/
-    page.tsx                        Ticket list (role-filtered)
-    new/page.tsx + actions.ts       Create-ticket form + Server Action
-    [id]/page.tsx                   Ticket detail view
-  layout.tsx, page.tsx, providers.tsx, globals.css, loading.tsx
+proxy.ts                  CSP with per-request nonce, sign-in gate
+app/                      Pages, server actions, API route for CSV export
+components/               Forms, badges (client components)
 lib/
-  auth.ts                           NextAuth options (Credentials + Prisma adapter)
-  prisma.ts                         Prisma client singleton
-prisma/
-  schema.prisma                     User, Ticket, Category, Comment, NextAuth tables
-  seed.ts                           Demo data
-types/
-  next-auth.d.ts                    Session / User type augmentation
+  auth.ts, session.ts     Authentication, current-user helpers
+  tickets.ts              Access scope, validation schemas
+  sla.ts                  Priority matrix, business-hour deadlines, status workflow (pure logic)
+  assignment.ts, audit.ts Team routing, audit log
+  ticket-query.ts, csv.ts List filters, export
+prisma/                   Schema and seed
+tests/                    Vitest suites
+docs/SECURITY.md          Security log
 ```
-
-## Screenshots
-
-<!--
-Add screenshots here once captured, for example:
-
-  ![Login](docs/screenshots/login.png)
-  ![Dashboard](docs/screenshots/dashboard.png)
-  ![Tickets list](docs/screenshots/tickets.png)
-  ![Ticket detail](docs/screenshots/ticket-detail.png)
-  ![Admin page](docs/screenshots/admin.png)
-
-Place the image files under docs/screenshots/.
--->
-
-## Status / TODO
-
-This repo is a learning / portfolio project, not production-ready. The
-following gaps are intentional and tracked here in the open:
-
-- **Dashboard counters are hardcoded.** The four tiles on `app/page.tsx`
-  ("Total Tickets: 3", "Open: 2", "In Progress: 1", "Users: 3") are static
-  numbers, not aggregates from the database.
-- **Comment form is UI-only.** The `Comment` model exists in `schema.prisma`,
-  but the textarea + Post button on the ticket detail page have no submit
-  handler and don't persist anything yet.
-- **No ticket editing.** Tickets can be created but not edited, reassigned,
-  status-changed, or deleted from the UI. The schema supports it; the screens
-  don't yet.
-- **Admin page is read-only.** No CRUD for users, roles, or categories.
-- **No form-level validation.** `react-hook-form` and `zod` are listed in
-  `package.json` but not yet imported anywhere; the new-ticket Server Action
-  reads `FormData` without a schema.
-- **`docker-compose.yml` defines a Postgres service but is unused** — the live
-  database is SQLite. The compose file is a placeholder for an eventual
-  Postgres migration.
-- **`dev.db` is committed** so the project runs with zero setup after `npm
-  install` + `db push`. This must be removed before any non-local deployment.
-- **No automated tests yet.**
-- A few transitive deps (`date-fns`, `tailwind-merge`, `clsx`, `@hookform/resolvers`)
-  are installed but not yet imported in source.
-
-For deployment-hardening notes (Postgres migration, `NEXTAUTH_SECRET`, secure
-cookies, rate limiting on auth) see
-[CONTRIBUTING.md](./CONTRIBUTING.md#7-architecture-notes).

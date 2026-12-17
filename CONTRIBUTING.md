@@ -48,7 +48,6 @@ lib/
 prisma/
   schema.prisma            # User, Ticket, Category, Comment, NextAuth tables
   seed.ts                  # Demo account + sample data seeder
-  dev.db                   # Local SQLite (currently tracked for zero-setup demo)
 types/
   next-auth.d.ts           # Session/User type augmentation
 ```
@@ -80,7 +79,7 @@ npx prisma db push        # create the SQLite schema
 npx prisma db seed        # populate demo accounts and categories
 ```
 
-The seeder pre-creates three demo accounts (Admin / Agent / User) with a shared development password — see `prisma/seed.ts`. **These credentials are dev-only and must not survive into production.**
+The seeder pre-creates three demo accounts (Admin / Agent / User) with a random password printed once (or `SEED_PASSWORD`) — see `prisma/seed.ts`. **These accounts are dev-only; the seeder refuses to run in production.**
 
 ### Run
 
@@ -138,10 +137,10 @@ Prisma is the only path to the database. Local dev uses SQLite (`prisma/dev.db`)
 Before any non-local deployment:
 
 - Replace SQLite with a production-grade database
-- Remove the demo seed credentials or gate them behind `NODE_ENV !== "production"`
-- Set strong `NEXTAUTH_SECRET` and a stable `NEXTAUTH_URL`
-- Enable HTTPS-only cookies (NextAuth `useSecureCookies`)
-- Configure rate-limiting on auth endpoints
+- Do not run the seeder in production (it already refuses to) and remove all demo accounts
+- Set a strong `NEXTAUTH_SECRET` and an https `NEXTAUTH_URL` (secure cookies follow automatically)
+- Replace the in-memory login rate limiter (`lib/rate-limit.ts`) with a shared store if you run several instances
+- See `docs/SECURITY.md` for the threat list and residual risks
 
 ### Next.js Version Note
 
