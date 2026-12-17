@@ -1,6 +1,7 @@
 // Reine Fachlogik (ohne Datenbank): Priorität, Fristen und Statusübergänge.
 
-export const LEVELS = ["LOW", "MEDIUM", "HIGH"] as const
+import { LEVELS } from "@/lib/domain"
+export { LEVELS }
 export type Level = (typeof LEVELS)[number]
 export type PriorityValue = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
 

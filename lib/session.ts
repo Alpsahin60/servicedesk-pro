@@ -2,9 +2,10 @@ import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
 import { SESSION_MAX_AGE_S, authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
+import { ROLES as ROLE_LIST, isStaffRole } from "@/lib/domain"
 
 export type Role = "ADMIN" | "AGENT" | "USER"
-const ROLES: readonly string[] = ["ADMIN", "AGENT", "USER"]
+const ROLES: readonly string[] = ROLE_LIST
 
 export type CurrentUser = {
   id: string
@@ -42,4 +43,4 @@ export async function requireUser(): Promise<CurrentUser> {
   return user
 }
 
-export const isStaff = (user: Pick<CurrentUser, "role">) => user.role !== "USER"
+export const isStaff = (user: Pick<CurrentUser, "role">) => isStaffRole(user.role)

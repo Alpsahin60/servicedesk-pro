@@ -1,10 +1,9 @@
 import { z } from "zod"
 import "@/lib/zod-messages"
 import type { CurrentUser } from "@/lib/session"
-import { LEVELS } from "@/lib/sla"
+import { LEVELS, PRIORITIES, REASON_CODES, STATUSES, isStaffRole } from "@/lib/domain"
+export { PRIORITIES, REASON_CODES, STATUSES }
 
-export const STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] as const
-export const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const
 export type Status = (typeof STATUSES)[number]
 export type Priority = (typeof PRIORITIES)[number]
 
@@ -31,16 +30,26 @@ export const RATE_LIMITED = (what: string): FormState => ({ error: `Too many ${w
  * AGENT und ADMIN alle. Jede Abfrage auf Tickets muss diese Funktion verwenden.
  */
 export function ticketScope(user: Pick<CurrentUser, "id" | "role">) {
-  return user.role === "USER" ? { creatorId: user.id } : {}
+  if (user.role === "USER") return { creatorId: user.id }
+  if (isStaffRole(user.role)) return {}
+  return { id: "" } // unbekannte Rolle: nichts sichtbar (Positivliste statt "alles ausser USER")
 }
+
+export const BAD_REQUEST: FormState = { error: "The request was not valid.", code: "invalid" }
+
+const idSchema = z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/)
+/** IDs kommen aus dem Client (gebundene Argumente) und sind unvertrauenswürdig: nur einfache Texte, nie Objekte als Filter. */
+export const parseId = (value: unknown): string | null => {
+  const parsed = idSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+export const isFormData = (value: unknown): value is FormData => typeof FormData !== "undefined" && value instanceof FormData
 
 // Begrenzungen gegen Missbrauch (Speicher, Spam)
 export const CONFLICT: FormState = {
   error: "This ticket was changed by someone else in the meantime. Please reload the page and try again.",
   code: "conflict",
 }
-
-export const REASON_CODES = ["WRONG_CATEGORY", "EXPERTISE", "WORKLOAD", "OTHER"] as const
 
 export const MAX_TICKETS_PER_HOUR = 20
 export const MAX_COMMENTS_PER_HOUR = 60

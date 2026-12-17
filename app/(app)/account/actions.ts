@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { hashPassword, newPasswordSchema } from "@/lib/password"
 import { isBlocked, recordFailure, resetFailures } from "@/lib/rate-limit"
-import { RATE_LIMITED, UNAUTHORIZED, fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { BAD_REQUEST, RATE_LIMITED, UNAUTHORIZED, fieldErrorsOf, isFormData, type FormState } from "@/lib/tickets"
 
 const schema = z
   .object({
@@ -21,6 +21,7 @@ const schema = z
 export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await getCurrentUser()
   if (!user) return UNAUTHORIZED
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = schema.safeParse({
     currentPassword: formData.get("currentPassword"),

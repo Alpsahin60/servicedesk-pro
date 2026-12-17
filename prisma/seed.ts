@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client'
 import * as bcrypt from 'bcryptjs'
 import { BCRYPT_COST } from '../lib/password'
 import { randomBytes } from 'node:crypto'
-import { computePriority, dueAtFor } from '../lib/sla'
+import { createTicketRecord } from '../lib/ticket-create'
 
 const prisma = new PrismaClient()
 
@@ -24,7 +24,7 @@ async function main() {
   // Create an Admin
   await prisma.user.upsert({
     where: { email: 'admin@example.com' },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: 'admin@example.com',
       name: 'Admin User',
@@ -34,9 +34,9 @@ async function main() {
   })
 
   // Create an Agent
-  const agent = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: 'agent@example.com' },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: 'agent@example.com',
       name: 'Agent Smith',
@@ -53,7 +53,7 @@ async function main() {
   ] as const) {
     await prisma.user.upsert({
       where: { email },
-      update: {},
+      update: { password: hashedPassword },
       create: { email, name, password: hashedPassword, role: 'AGENT', teamId },
     })
   }
@@ -61,7 +61,7 @@ async function main() {
   // Create a Regular User
   const user = await prisma.user.upsert({
     where: { email: 'user@example.com' },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: 'user@example.com',
       name: 'Regular User',
@@ -89,38 +89,31 @@ async function main() {
     create: { teamId: nwTeam.id, name: 'Network', description: 'Connectivity problems' },
   })
 
-  // Beispiel-Tickets: Priorität, Frist und Team werden mit derselben Logik berechnet wie in der App,
-  // und das Seeden ist wiederholbar (kein doppeltes Anlegen).
-  const samples = [
-    { title: "Laptop won't turn on", description: 'Pressing the power button does nothing. Display is black.', impact: 'MEDIUM', urgency: 'HIGH', status: 'OPEN', category: hwCategory, assigneeId: null },
-    { title: 'Cannot access internal wiki', description: 'Getting a 403 Forbidden error when trying to access the engineering wiki.', impact: 'LOW', urgency: 'MEDIUM', status: 'IN_PROGRESS', category: nwCategory, assigneeId: agent.id },
-    { title: 'Need Adobe Creative Cloud license', description: 'Need access to Photoshop and Illustrator for the marketing project.', impact: 'LOW', urgency: 'LOW', status: 'OPEN', category: swCategory, assigneeId: null },
-  ] as const
-  for (const sample of samples) {
-    const exists = await prisma.ticket.findFirst({ where: { title: sample.title, creatorId: user.id }, select: { id: true } })
-    if (exists) continue
-    const priority = computePriority(sample.impact, sample.urgency)
-    const last = await prisma.ticket.aggregate({ _max: { number: true } })
-    await prisma.ticket.create({
-      data: {
-        number: (last._max.number ?? 0) + 1,
-        title: sample.title,
-        description: sample.description,
-        searchText: `${sample.title} ${sample.description}`.toLocaleLowerCase('de-CH'),
-        impact: sample.impact,
-        urgency: sample.urgency,
-        priority,
-        status: sample.status,
-        dueAt: dueAtFor(priority, new Date()),
-        creatorId: user.id,
-        assigneeId: sample.assigneeId,
-        categoryId: sample.category.id,
-        teamId: sample.category.teamId,
-      },
-    })
+  // Beispiel-Tickets nur anlegen, wenn es noch keine gibt (wiederholbar). Dieselbe Funktion wie in der App:
+  // Nummer, Priorität aus der Matrix, Frist, Team, Zuweisung samt Verlauf und Protokoll.
+  if ((await prisma.ticket.count()) === 0) {
+    const samples = [
+      { title: "Laptop won't turn on", description: 'Pressing the power button does nothing. Display is black.', impact: 'MEDIUM', urgency: 'HIGH', category: hwCategory },
+      { title: 'Cannot access internal wiki', description: 'Getting a 403 Forbidden error when trying to access the engineering wiki.', impact: 'LOW', urgency: 'MEDIUM', category: nwCategory, status: 'IN_PROGRESS' },
+      { title: 'Need Adobe Creative Cloud license', description: 'Need access to Photoshop and Illustrator for the marketing project.', impact: 'LOW', urgency: 'LOW', category: swCategory },
+    ] as const
+    for (const sample of samples) {
+      await prisma.$transaction((tx) =>
+        createTicketRecord(tx, {
+          creatorId: user.id,
+          title: sample.title,
+          description: sample.description,
+          impact: sample.impact,
+          urgency: sample.urgency,
+          categoryId: sample.category.id,
+          ...('status' in sample ? { status: sample.status } : {}),
+        }),
+      )
+    }
   }
 
-  console.log('Database seeded! Demo password (shown once):', seedPassword)
+  // Nur ein selbst erzeugtes Passwort wird angezeigt. Ein per SEED_PASSWORD gewähltes gehört dem Benutzer und landet nicht in Logs.
+  console.log(process.env.SEED_PASSWORD ? 'Database seeded with the password from SEED_PASSWORD.' : `Database seeded! Demo password (shown once): ${seedPassword}`)
 }
 
 main()

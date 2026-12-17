@@ -8,6 +8,7 @@ import { canTransition, computePriority, dueAtFor, isOverdue, type Level, type P
 import { getCurrentUser, isStaff } from "@/lib/session"
 import {
   CONFLICT,
+  BAD_REQUEST,
   FORBIDDEN,
   MAX_COMMENTS_PER_HOUR,
   NOT_FOUND,
@@ -15,6 +16,8 @@ import {
   UNAUTHORIZED,
   commentSchema,
   fieldErrorsOf,
+  isFormData,
+  parseId,
   ticketScope,
   updateTicketSchema,
   type FormState,
@@ -23,9 +26,13 @@ import {
 const PRIORITY_RANK = { LOW: 0, MEDIUM: 1, HIGH: 2, URGENT: 3 } as const
 const rankOf = (p: string) => PRIORITY_RANK[p as keyof typeof PRIORITY_RANK] ?? 0
 
-export async function addComment(ticketId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export async function addComment(rawTicketId: unknown, _prev: FormState, formData: FormData): Promise<FormState> {
   const user = await getCurrentUser()
   if (!user) return UNAUTHORIZED
+  // Gebundene Argumente und Formular kommen vom Client: Typ prüfen, bevor sie in eine Abfrage gelangen.
+  const ticketId = parseId(rawTicketId)
+  if (!ticketId) return NOT_FOUND
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = commentSchema.safeParse({ content: formData.get("content") })
   if (!parsed.success) return fieldErrorsOf(parsed.error)
@@ -75,11 +82,14 @@ export async function addComment(ticketId: string, _prev: FormState, formData: F
   return { ok: true }
 }
 
-export async function updateTicket(ticketId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export async function updateTicket(rawTicketId: unknown, _prev: FormState, formData: FormData): Promise<FormState> {
   const user = await getCurrentUser()
   if (!user) return UNAUTHORIZED
   // Status, Auswirkung, Dringlichkeit und Zuweisung ändern nur AGENT und ADMIN.
   if (!isStaff(user)) return FORBIDDEN
+  const ticketId = parseId(rawTicketId)
+  if (!ticketId) return NOT_FOUND
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = updateTicketSchema.safeParse({
     status: formData.get("status"),
@@ -173,7 +183,11 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
       if (newAssigneeId && newAssigneeId !== user.id) await notify(tx, newAssigneeId, `Ticket assigned to you: ${ticket.title}`, `/tickets/${ticket.id}`)
     }
     if (input.status !== ticket.status) {
-      await audit(tx, user.id, "ticket.status_changed", "ticket", ticket.id, { from: ticket.status, to: input.status })
+      await audit(tx, user.id, "ticket.status_changed", "ticket", ticket.id, { from: ticket.status, to: input.status, reason: input.reason })
+    }
+    if ((input.impact !== ticket.impact || input.urgency !== ticket.urgency) && priority === ticket.priority) {
+      // Auswirkung oder Dringlichkeit geändert, ohne dass die Priorität wechselt: trotzdem nachvollziehbar festhalten.
+      await audit(tx, user.id, "ticket.triage_changed", "ticket", ticket.id, { impact: input.impact, urgency: input.urgency, reason: input.reason })
     }
     if (priority !== ticket.priority) {
       await audit(tx, user.id, "ticket.priority_changed", "ticket", ticket.id, {

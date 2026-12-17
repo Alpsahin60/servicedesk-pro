@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { toCsv } from "@/lib/csv"
-import { exportTickets, parseTicketQuery } from "@/lib/ticket-query"
+import { EXPORT_LIMIT, exportTickets, parseTicketQuery } from "@/lib/ticket-query"
 
 const MAX_EXPORTS_PER_HOUR = 10
 
@@ -12,6 +12,10 @@ const MAX_EXPORTS_PER_HOUR = 10
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  // Der Export schreibt einen Protokolleintrag: fremde Seiten sollen ihn nicht auslösen können.
+  if (request.headers.get("sec-fetch-site") === "cross-site") {
+    return NextResponse.json({ error: "Cross-site requests are not allowed" }, { status: 403 })
+  }
 
   // Begrenzung gegen wiederholte schwere Abfragen und gegen das Fluten des Protokolls.
   const exportsLastHour = await prisma.auditLog.count({
@@ -49,6 +53,8 @@ export async function GET(request: NextRequest) {
       "Content-Disposition": 'attachment; filename="tickets.csv"',
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      // Mehr Treffer als das Limit: der Export ist unvollständig, das soll nicht unbemerkt bleiben.
+      ...(tickets.length >= EXPORT_LIMIT ? { "X-Export-Truncated": "true" } : {}),
     },
   })
 }

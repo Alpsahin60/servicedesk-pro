@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { User, Tag, AlertCircle, MessageSquare, Clock } from "lucide-react";
@@ -9,7 +10,6 @@ import { ticketScope } from "@/lib/tickets";
 import { publicUserSelect } from "@/lib/selects";
 import { isOverdue } from "@/lib/sla";
 import { PageHeader } from "@/components/PageHeader";
-import { NotFoundCard } from "@/components/NotFoundCard";
 import { describeAudit } from "@/lib/audit-text";
 import { formatTicketNumber } from "@/lib/ticket-number";
 import { formatDateTime } from "@/lib/format";
@@ -39,9 +39,8 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
     }
   });
 
-  if (!ticket) {
-    return <NotFoundCard title="Ticket not found" text="This ticket does not exist or you are not allowed to see it." href="/tickets" linkLabel="Back to tickets" />;
-  }
+  // Fremde und nicht vorhandene Tickets sind nicht zu unterscheiden: beide liefern ein echtes 404.
+  if (!ticket) notFound();
 
   // Zusatzdaten nur für Mitarbeiter und erst nach der Zugriffsprüfung, parallel geladen.
   const staffView = isStaff(user);

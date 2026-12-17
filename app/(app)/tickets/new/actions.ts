@@ -3,16 +3,13 @@
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getCurrentUser } from "@/lib/session"
-import { audit } from "@/lib/audit"
-import { notify } from "@/lib/notify"
-import { pickAssignee } from "@/lib/assignment"
-import { nextTicketNumber } from "@/lib/ticket-number"
-import { computePriority, dueAtFor } from "@/lib/sla"
-import { MAX_TICKETS_PER_HOUR, RATE_LIMITED, UNAUTHORIZED, createTicketSchema, fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { createTicketRecord } from "@/lib/ticket-create"
+import { BAD_REQUEST, MAX_TICKETS_PER_HOUR, RATE_LIMITED, UNAUTHORIZED, createTicketSchema, fieldErrorsOf, isFormData, type FormState } from "@/lib/tickets"
 
 export async function createTicket(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await getCurrentUser()
   if (!user) return UNAUTHORIZED
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = createTicketSchema.safeParse({
     title: formData.get("title"),
@@ -51,9 +48,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
   })
   if (!category) return { error: "Unknown category.", code: "invalid", fieldErrors: { categoryId: ["Unknown category"] }, values }
 
-  const priority = computePriority(impact, urgency)
   const now = new Date()
-
   let ticketId: string | undefined
   try {
     ticketId = await prisma.$transaction(async (tx) => {
@@ -62,33 +57,9 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
         where: { creatorId: user.id, createdAt: { gte: new Date(now.getTime() - 60 * 60 * 1000) } },
       })
       if (recent >= MAX_TICKETS_PER_HOUR) return undefined
-
-      const creator = await tx.user.findUnique({ where: { id: user.id }, select: { orgId: true } })
-      const assigneeId = await pickAssignee(tx, category.teamId)
       // creatorId kommt immer aus der Session, nie aus dem Formular.
-      const ticket = await tx.ticket.create({
-        data: {
-          number: await nextTicketNumber(tx),
-          title, description, impact, urgency, priority,
-          status: "OPEN",
-          dueAt: dueAtFor(priority, now),
-          categoryId: category.id,
-          teamId: category.teamId,
-          orgId: creator?.orgId ?? null,
-          assigneeId,
-          creatorId: user.id,
-          searchText: `${title} ${description}`.toLocaleLowerCase("de-CH"),
-        },
-        select: { id: true },
-      })
-      if (assigneeId) {
-        await tx.assignmentLog.create({
-          data: { ticketId: ticket.id, toId: assigneeId, reason: "Automatic assignment by category team", reasonCode: "OTHER", automatic: true },
-        })
-        await notify(tx, assigneeId, `New ticket assigned to you: ${title}`, `/tickets/${ticket.id}`)
-      }
-      await audit(tx, user.id, "ticket.created", "ticket", ticket.id, { priority, impact, urgency, assigneeId })
-      return ticket.id
+      const created = await createTicketRecord(tx, { creatorId: user.id, title, description, impact, urgency, categoryId: category.id, now })
+      return created.id
     })
   } catch {
     // Datenbankfehler (z. B. Sperre unter Last): verständliche Meldung statt Fehlerseite, damit nicht doppelt gesendet wird.

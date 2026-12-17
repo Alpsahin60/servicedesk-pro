@@ -11,76 +11,74 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  emailVerified DateTime?
-  image         String?
-  password      String?
+  id                String    @id @default(cuid())
+  name              String?
+  email             String?   @unique
+  image             String?
+  password          String?
   passwordChangedAt DateTime?
-  role          String    @default("USER")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  role              String    @default("USER")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  teamId        String?
-  team          Team?     @relation(fields: [teamId], references: [id])
-  orgId         String?
-  org           Organization? @relation(fields: [orgId], references: [id])
+  teamId String?
+  team   Team?         @relation(fields: [teamId], references: [id])
+  orgId  String?
+  org    Organization? @relation(fields: [orgId], references: [id])
 
   // Zwei-Faktor-Anmeldung (TOTP, RFC 6238). Das Geheimnis liegt verschlüsselt in der Datenbank.
   totpSecret    String?
-  totpEnabled   Boolean   @default(false)
+  totpEnabled   Boolean        @default(false)
   totpLastStep  Int?
   recoveryCodes RecoveryCode[]
   notifications Notification[]
   timeEntries   TimeEntry[]
   anonymizedAt  DateTime?
 
-  createdTickets Ticket[]  @relation("TicketCreator")
-  assignedTickets Ticket[] @relation("TicketAssignee")
-  comments       Comment[]
+  createdTickets  Ticket[]        @relation("TicketCreator")
+  assignedTickets Ticket[]        @relation("TicketAssignee")
+  comments        Comment[]
   assignmentsMade AssignmentLog[] @relation("AssignmentActor")
+  assignmentsFrom AssignmentLog[] @relation("AssignmentFrom")
+  assignmentsTo   AssignmentLog[] @relation("AssignmentTo")
   auditEntries    AuditLog[]
-
-  accounts      Account[]
-  sessions      Session[]
 }
 
 model Ticket {
-  id          String         @id @default(cuid())
+  id              String    @id @default(cuid())
   // Fortlaufende, für Menschen lesbare Nummer (T-0042). Die cuid bleibt intern und in den Adressen.
-  number      Int?           @unique
-  title       String
-  description String
+  number          Int?      @unique
+  title           String
+  description     String
   // Kleingeschriebener Suchtext (de-CH): SQLite-LIKE ignoriert Gross-/Kleinschreibung nur bei ASCII, Umlaute nicht.
-  searchText  String   @default("")
-  status      String   @default("OPEN")
+  searchText      String    @default("")
+  status          String    @default("OPEN")
   // Priorität wird aus Auswirkung x Dringlichkeit berechnet (ITIL-Matrix), nicht frei gewählt.
-  impact      String   @default("MEDIUM")
-  urgency     String   @default("MEDIUM")
-  priority    String   @default("MEDIUM")
-  dueAt       DateTime?
-  resolvedAt  DateTime?
-  firstResponseAt DateTime?  // erste Reaktion eines Mitarbeiters (für Reaktionszeit)
-  breachedAt  DateTime?      // Zeitpunkt der ersten Fristverletzung, bleibt dauerhaft erhalten
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  impact          String    @default("MEDIUM")
+  urgency         String    @default("MEDIUM")
+  priority        String    @default("MEDIUM")
+  dueAt           DateTime?
+  resolvedAt      DateTime?
+  firstResponseAt DateTime? // erste Reaktion eines Mitarbeiters (für Reaktionszeit)
+  breachedAt      DateTime? // Zeitpunkt der ersten Fristverletzung, bleibt dauerhaft erhalten
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  creatorId   String
-  creator     User     @relation("TicketCreator", fields: [creatorId], references: [id])
-  
-  assigneeId  String?
-  assignee    User?    @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  creatorId String
+  creator   User   @relation("TicketCreator", fields: [creatorId], references: [id])
 
-  categoryId  String?
-  category    Category? @relation(fields: [categoryId], references: [id])
+  assigneeId String?
+  assignee   User?   @relation("TicketAssignee", fields: [assigneeId], references: [id])
 
-  teamId      String?
-  team        Team?     @relation(fields: [teamId], references: [id])
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id])
 
   // Organisation des Erstellers zum Zeitpunkt der Erfassung (nur Zuordnung für Berichte, keine Mandantentrennung).
-  orgId       String?
-  org         Organization? @relation(fields: [orgId], references: [id])
+  orgId String?
+  org   Organization? @relation(fields: [orgId], references: [id])
 
   comments    Comment[]
   assignments AssignmentLog[]
@@ -102,8 +100,8 @@ model Category {
   tickets     Ticket[]
 
   // Jede Kategorie gehört genau einem Team: daraus folgt die automatische Zuweisung.
-  teamId      String?
-  team        Team?    @relation(fields: [teamId], references: [id])
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id])
 }
 
 model Team {
@@ -116,18 +114,20 @@ model Team {
 
 // Verlauf jeder Zuweisung mit Grund, damit die Umleitungsquote messbar wird.
 model AssignmentLog {
-  id        String   @id @default(cuid())
-  ticketId  String
-  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  fromId    String?
-  toId      String?
-  reason    String
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromId     String?
+  from       User?    @relation("AssignmentFrom", fields: [fromId], references: [id])
+  toId       String?
+  to         User?    @relation("AssignmentTo", fields: [toId], references: [id])
+  reason     String
   // WRONG_CATEGORY | EXPERTISE | WORKLOAD | OTHER: Grundlage für die Umleitungsquote
-  reasonCode String  @default("OTHER")
-  automatic Boolean  @default(false)
-  actorId   String?
-  actor     User?    @relation("AssignmentActor", fields: [actorId], references: [id])
-  createdAt DateTime @default(now())
+  reasonCode String   @default("OTHER")
+  automatic  Boolean  @default(false)
+  actorId    String?
+  actor      User?    @relation("AssignmentActor", fields: [actorId], references: [id])
+  createdAt  DateTime @default(now())
 
   @@index([ticketId, createdAt])
 }
@@ -152,51 +152,15 @@ model Comment {
   content   String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  
-  ticketId  String
-  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id])
+
+  ticketId String
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
 
   @@index([ticketId, createdAt])
   @@index([authorId, createdAt])
-}
-
-// NextAuth related models
-model Account {
-  id                 String  @id @default(cuid())
-  userId             String
-  type               String
-  provider           String
-  providerAccountId  String
-  refresh_token      String?
-  access_token       String?
-  expires_at         Int?
-  token_type         String?
-  scope              String?
-  id_token           String?
-  session_state      String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-}
-
-model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
 }
 
 model Organization {

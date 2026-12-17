@@ -9,5 +9,11 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`REDIRECT:${url}`);
   },
+  // Wie in Next.js: ein Fehler mit diesem Kennzeichen wird zur 404-Seite.
+  notFound: () => {
+    const error = new Error("NEXT_HTTP_ERROR_FALLBACK;404") as Error & { digest: string };
+    error.digest = "NEXT_HTTP_ERROR_FALLBACK;404";
+    throw error;
+  },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

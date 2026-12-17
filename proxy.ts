@@ -38,13 +38,17 @@ export async function proxy(request: NextRequest) {
       const loginUrl = new URL("/login", request.url)
       return NextResponse.redirect(loginUrl)
     }
+    // Admin bereich schon hier abweisen (richtiger Status statt 200 mit Weiterleitung im Seiteninhalt).
+    // Die Seite prüft die Rolle zusätzlich frisch aus der Datenbank.
+    if ((pathname === "/admin" || pathname.startsWith("/admin/")) && token.role !== "ADMIN") {
+      return NextResponse.redirect(new URL("/", request.url))
+    }
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
   const csp = buildCsp(nonce)
 
   const requestHeaders = new Headers(request.headers)
-  requestHeaders.set("x-nonce", nonce)
   requestHeaders.set("Content-Security-Policy", csp)
 
   const response = NextResponse.next({ request: { headers: requestHeaders } })

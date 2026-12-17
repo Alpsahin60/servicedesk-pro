@@ -8,7 +8,7 @@ import { audit, auditThrottled } from "@/lib/audit"
 import { pickAssignee } from "@/lib/assignment"
 import { notify } from "@/lib/notify"
 import { hashPassword, newPasswordSchema } from "@/lib/password"
-import { FORBIDDEN, UNAUTHORIZED, fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { BAD_REQUEST, FORBIDDEN, UNAUTHORIZED, fieldErrorsOf, isFormData, parseId, type FormState } from "@/lib/tickets"
 
 const ROLES = ["ADMIN", "AGENT", "USER"] as const
 
@@ -39,6 +39,7 @@ export async function createUser(_prev: FormState, formData: FormData): Promise<
   const check = await checkAdmin("createUser")
   if (!check.admin) return check.denied
   const admin = check.admin
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = createUserSchema.safeParse({
     name: formData.get("name"),
@@ -80,10 +81,13 @@ export async function createUser(_prev: FormState, formData: FormData): Promise<
 
 const updateUserSchema = z.object({ role: z.enum(ROLES), teamId: z.string().trim().max(64) })
 
-export async function updateUser(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export async function updateUser(rawUserId: unknown, _prev: FormState, formData: FormData): Promise<FormState> {
   const check = await checkAdmin("updateUser")
   if (!check.admin) return check.denied
   const admin = check.admin
+  const userId = parseId(rawUserId)
+  if (!userId) return { error: "User not found.", code: "not_found" }
+  if (!isFormData(formData)) return BAD_REQUEST
 
   const parsed = updateUserSchema.safeParse({ role: formData.get("role"), teamId: formData.get("teamId") ?? "" })
   if (!parsed.success) return fieldErrorsOf(parsed.error)

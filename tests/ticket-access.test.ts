@@ -26,17 +26,19 @@ afterAll(async () => {
 });
 
 describe("Ticket-Detailseite: Zugriffskontrolle (OWASP A01)", () => {
-  it("zeigt einem USER das Ticket eines anderen USER nicht", async () => {
+  // notFound() wirft einen Fehler, den Next.js in ein echtes 404 mit der Seite "Ticket not found" umsetzt.
+  const NOT_FOUND = /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/;
+
+  it("liefert einem USER für das Ticket eines anderen USER ein 404 und keine Daten", async () => {
     loginAs(bobId, "USER");
-    const html = await openTicket();
-    expect(html).not.toContain(SECRET_TITLE);
-    expect(html).not.toContain("Vertraulich");
-    expect(html).toContain("Ticket not found");
+    await expect(openTicket()).rejects.toThrow(NOT_FOUND);
   });
 
-  it("zeigt dieselbe Seite für fremde und nicht existierende Tickets", async () => {
+  it("antwortet für fremde und nicht existierende Tickets exakt gleich", async () => {
     loginAs(bobId, "USER");
-    expect(await openTicket()).toBe(await openTicket("gibt-es-nicht"));
+    const errorOf = async (id: string) => openTicket(id).then(() => "kein Fehler", (e: Error) => `${e.message}|${(e as Error & { digest?: string }).digest}`);
+    expect(await errorOf(ticketId)).toBe(await errorOf("gibt-es-nicht"));
+    expect(await errorOf(ticketId)).toMatch(NOT_FOUND);
   });
 
   it("zeigt einem USER das eigene Ticket, aber ohne Verwaltungsfelder", async () => {

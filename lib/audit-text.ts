@@ -24,6 +24,8 @@ export function describeAudit(action: string, detailsJson: string): string {
       return `changed the status from ${state(d.from)} to ${state(d.to)}`
     case "ticket.priority_changed":
       return `changed the priority from ${state(d.from)} to ${state(d.to)}${d.reason ? ` (${str(d.reason)})` : ""}`
+    case "ticket.triage_changed":
+      return `changed impact to ${state(d.impact)} and urgency to ${state(d.urgency)}${d.reason ? ` (${str(d.reason)})` : ""}`
     case "ticket.assigned":
       return `changed the assignee from ${str(d.fromName) || "nobody"} to ${str(d.toName) || "nobody"}${d.reason ? ` (${str(d.reason)})` : ""}`
     case "ticket.reopened_by_comment":
