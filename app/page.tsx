@@ -1,9 +1,20 @@
 import { requireUser } from "@/lib/session";
 import Link from "next/link";
-import { LogOut, TicketIcon, Users, CheckCircle2, Clock } from "lucide-react";
+import { LogOut, TicketIcon, Users, CheckCircle2, Clock, Loader, UserX } from "lucide-react";
+import { getDashboardStats } from "@/lib/stats";
 
 export default async function Home() {
   const user = await requireUser();
+  const stats = await getDashboardStats(user);
+  const cards = [
+    { label: "Total", value: stats.total, icon: TicketIcon, color: "text-primary" },
+    { label: "Open", value: stats.open, icon: Clock, color: "text-brand" },
+    { label: "In Progress", value: stats.inProgress, icon: Loader, color: "text-blue-500" },
+    { label: "Resolved", value: stats.done, icon: CheckCircle2, color: "text-green-500" },
+    ...(stats.unassigned !== null
+      ? [{ label: "Unassigned", value: stats.unassigned, icon: UserX, color: "text-orange-500" }]
+      : []),
+  ];
 
   return (
     <div className="min-h-screen p-8 bg-background">
@@ -26,44 +37,19 @@ export default async function Home() {
       </header>
       
       <main className="max-w-6xl mx-auto animate-in">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <div className="bg-card border border-border p-6 rounded-2xl shadow-sm relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
-              <TicketIcon size={48} />
+        <section aria-label="Ticket statistics" className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+          {cards.map(({ label, value, icon: Icon, color }) => (
+            <div key={label} className="bg-card border border-border p-5 rounded-2xl shadow-sm relative overflow-hidden group">
+              <div className="absolute top-0 right-0 p-5 opacity-10 group-hover:scale-110 transition-transform" aria-hidden="true">
+                <Icon size={40} />
+              </div>
+              <h3 className="font-medium text-muted-foreground mb-2 flex items-center gap-2 text-sm">
+                <Icon size={16} className={color} aria-hidden="true" /> {label}
+              </h3>
+              <p className="text-4xl font-bold text-foreground">{value}</p>
             </div>
-            <h3 className="font-medium text-muted-foreground mb-2 flex items-center gap-2">
-              <TicketIcon size={16} className="text-primary"/> Total Tickets
-            </h3>
-            <p className="text-4xl font-bold text-foreground">3</p>
-          </div>
-          <div className="bg-card border border-border p-6 rounded-2xl shadow-sm relative overflow-hidden group">
-             <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
-              <Clock size={48} />
-            </div>
-            <h3 className="font-medium text-muted-foreground mb-2 flex items-center gap-2">
-               <Clock size={16} className="text-brand"/> Open
-            </h3>
-            <p className="text-4xl font-bold text-foreground">2</p>
-          </div>
-          <div className="bg-card border border-border p-6 rounded-2xl shadow-sm relative overflow-hidden group">
-             <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
-              <CheckCircle2 size={48} />
-            </div>
-            <h3 className="font-medium text-muted-foreground mb-2 flex items-center gap-2">
-              <CheckCircle2 size={16} className="text-green-500"/> In Progress
-            </h3>
-            <p className="text-4xl font-bold text-foreground">1</p>
-          </div>
-          <div className="bg-card border border-border p-6 rounded-2xl shadow-sm relative overflow-hidden group">
-             <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
-              <Users size={48} />
-            </div>
-            <h3 className="font-medium text-muted-foreground mb-2 flex items-center gap-2">
-              <Users size={16} className="text-blue-500"/> Users
-            </h3>
-            <p className="text-4xl font-bold text-foreground">3</p>
-          </div>
-        </div>
+          ))}
+        </section>
 
         <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
           <div className="p-6 border-b border-border">

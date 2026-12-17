@@ -48,6 +48,12 @@ model Ticket {
   category    Category? @relation(fields: [categoryId], references: [id])
 
   comments    Comment[]
+
+  // Indizes für die häufigen Abfragen: Liste pro Ersteller, Filter nach Status/Zuweisung, Sortierung nach Datum.
+  @@index([creatorId, createdAt])
+  @@index([status])
+  @@index([assigneeId, status])
+  @@index([createdAt])
 }
 
 model Category {
@@ -68,6 +74,9 @@ model Comment {
   
   authorId  String
   author    User     @relation(fields: [authorId], references: [id])
+
+  @@index([ticketId, createdAt])
+  @@index([authorId, createdAt])
 }
 
 // NextAuth related models
