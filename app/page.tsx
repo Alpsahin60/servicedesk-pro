@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { LogOut, TicketIcon, Users, CheckCircle2, Clock } from "lucide-react";
 
 export default async function Home() {
@@ -17,15 +18,16 @@ export default async function Home() {
         <div className="flex items-center gap-4">
           <div className="text-right">
             <p className="font-medium text-sm text-foreground">{session.user?.name}</p>
-            <p className="text-xs text-primary capitalize font-medium">Role: {(session.user as any)?.role}</p>
+            <p className="text-xs text-primary capitalize font-medium">Role: {session.user.role}</p>
           </div>
-          <a
+          <Link
+            prefetch={false}
             href="/api/auth/signout"
             className="w-10 h-10 rounded-full bg-secondary border border-border text-secondary-foreground flex items-center justify-center hover:bg-muted transition-colors group"
             title="Sign out"
           >
             <LogOut size={16} className="group-hover:text-primary transition-colors" />
-          </a>
+          </Link>
         </div>
       </header>
       
@@ -74,25 +76,25 @@ export default async function Home() {
             <h2 className="text-lg font-semibold text-foreground">Quick Actions</h2>
           </div>
           <div className="p-6 flex flex-wrap gap-6 justify-center md:justify-start">
-            <a href="/tickets" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-primary transition-colors group w-32">
+            <Link href="/tickets" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-primary transition-colors group w-32">
                <div className="w-14 h-14 rounded-full bg-secondary border border-border flex items-center justify-center group-hover:bg-primary/10 group-hover:border-primary/30 transition-all shadow-sm">
                  <TicketIcon size={24} className="group-hover:scale-110 transition-transform" />
                </div>
                <span className="font-medium group-hover:underline text-center">All Tickets</span>
-            </a>
-            <a href="/tickets/new" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-primary transition-colors group w-32">
+            </Link>
+            <Link href="/tickets/new" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-primary transition-colors group w-32">
                <div className="w-14 h-14 rounded-full bg-secondary border border-border flex items-center justify-center group-hover:bg-primary/10 group-hover:border-primary/30 transition-all shadow-sm">
                  <CheckCircle2 size={24} className="group-hover:scale-110 transition-transform" />
                </div>
                <span className="font-medium group-hover:underline text-center">New Ticket</span>
-            </a>
-            {(session.user as any).role === "ADMIN" && (
-              <a href="/admin" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-brand transition-colors group w-32">
+            </Link>
+            {session.user.role === "ADMIN" && (
+              <Link href="/admin" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-brand transition-colors group w-32">
                  <div className="w-14 h-14 rounded-full bg-secondary border border-border flex items-center justify-center group-hover:bg-brand/10 group-hover:border-brand/30 transition-all shadow-sm">
                    <Users size={24} className="group-hover:scale-110 transition-transform text-foreground group-hover:text-brand" />
                  </div>
                  <span className="font-medium group-hover:underline text-center">Admin Panel</span>
-              </a>
+              </Link>
             )}
           </div>
         </div>

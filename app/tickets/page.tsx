@@ -12,8 +12,8 @@ export default async function TicketsPage() {
     redirect("/login");
   }
 
-  const userRole = (session.user as any).role;
-  const userId = (session.user as any).id;
+  const userRole = session.user.role;
+  const userId = session.user.id;
 
   const tickets = await prisma.ticket.findMany({
     where: userRole === "USER" ? { creatorId: userId } : {},

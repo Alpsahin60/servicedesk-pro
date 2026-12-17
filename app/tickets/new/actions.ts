@@ -24,7 +24,7 @@ export async function createTicket(formData: FormData) {
       priority,
       status: "OPEN",
       categoryId: categoryId === "none" ? null : categoryId,
-      creatorId: (session.user as any).id,
+      creatorId: session.user.id,
     }
   });
 

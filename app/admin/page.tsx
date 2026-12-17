@@ -8,7 +8,7 @@ import { Shield, ArrowLeft, Users, Tag } from "lucide-react";
 export default async function AdminDashboard() {
   const session = await getServerSession(authOptions);
 
-  if (!session || (session.user as any).role !== "ADMIN") {
+  if (!session || session.user.role !== "ADMIN") {
     redirect("/");
   }
 
