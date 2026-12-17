@@ -48,6 +48,7 @@ next-env.d.ts
 *.sqlite
 *.sqlite3
 *.db-journal
+/backups/
 
 CLAUDE.md
 AGENTS.md
