@@ -34,7 +34,7 @@ export default async function AdminDashboard() {
   return (
     <div className="min-h-screen p-8 bg-background">
       <header className="flex items-center gap-4 mb-8 pb-4 border-b border-border">
-        <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">
+        <Link href="/" aria-label="Back to dashboard" className="text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft size={20} />
         </Link>
         <div className="flex items-center gap-2">
@@ -67,7 +67,7 @@ export default async function AdminDashboard() {
                 <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-6 py-4 font-medium text-foreground">{u.name || 'Unnamed'}</td>
                   <td className="px-6 py-4 text-muted-foreground">{u.email}</td>
-                  <td className="px-6 py-3"><UserRoleForm userId={u.id} role={u.role} teamId={u.teamId} teams={teams} /></td>
+                  <td className="px-6 py-3"><UserRoleForm userId={u.id} label={u.name || u.email || "user"} role={u.role} teamId={u.teamId} teams={teams} /></td>
                   <td className="px-6 py-4 text-right text-muted-foreground">
                     {u.createdAt.toISOString().slice(0, 10)}
                   </td>

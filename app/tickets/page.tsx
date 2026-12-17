@@ -5,6 +5,7 @@ import { STATUSES } from "@/lib/tickets";
 import { listTickets, parseTicketQuery, ticketHref, PAGE_SIZE } from "@/lib/ticket-query";
 import { PriorityBadge, StatusBadge, labelOf } from "@/components/Badges";
 import { isOverdue } from "@/lib/sla";
+import { formatDate } from "@/lib/format";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -12,7 +13,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
   const user = await requireUser();
   const query = parseTicketQuery(await searchParams);
   const { tickets, total, page, pageCount } = await listTickets(user, query);
-  const filtered = Boolean(query.q || query.status || query.priority || query.mine);
+  const filtered = Boolean(query.q || query.status || query.priority || query.mine || query.unassigned || query.due);
   const pill = (active: boolean) =>
     `px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
       active ? "bg-primary text-white border-primary" : "border-border text-muted-foreground hover:bg-muted"
@@ -59,6 +60,8 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
           {query.status && <input type="hidden" name="status" value={query.status} />}
           {query.priority && <input type="hidden" name="priority" value={query.priority} />}
           {query.mine && <input type="hidden" name="mine" value="1" />}
+          {query.unassigned && <input type="hidden" name="unassigned" value="1" />}
+          {query.due && <input type="hidden" name="due" value={query.due} />}
           <button type="submit" className="px-4 py-2 rounded-xl border border-border hover:bg-muted text-sm font-medium">Search</button>
         </form>
 
@@ -69,8 +72,19 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
               {labelOf(s)}
             </Link>
           ))}
+          <Link href={ticketHref(query, { due: query.due === "overdue" ? undefined : "overdue", page: undefined })} className={`${pill(query.due === "overdue")} ml-auto`}>
+            Overdue
+          </Link>
+          <Link href={ticketHref(query, { due: query.due === "soon" ? undefined : "soon", page: undefined })} className={pill(query.due === "soon")}>
+            Due soon
+          </Link>
           {isStaff(user) && (
-            <Link href={ticketHref(query, { mine: query.mine ? undefined : "1", page: undefined })} className={`${pill(Boolean(query.mine))} ml-auto`}>
+            <Link href={ticketHref(query, { unassigned: query.unassigned ? undefined : "1", page: undefined })} className={pill(Boolean(query.unassigned))}>
+              Unassigned
+            </Link>
+          )}
+          {isStaff(user) && (
+            <Link href={ticketHref(query, { mine: query.mine ? undefined : "1", page: undefined })} className={pill(Boolean(query.mine))}>
               Assigned to me
             </Link>
           )}
@@ -112,7 +126,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
                     <td className="px-6 py-4"><PriorityBadge priority={ticket.priority} /></td>
                     <td className="px-6 py-4 text-muted-foreground">{ticket.category?.name || "-"}</td>
                     <td className="px-6 py-4 text-right text-muted-foreground">
-                      <time dateTime={ticket.createdAt.toISOString()}>{ticket.createdAt.toISOString().slice(0, 10)}</time>
+                      <time dateTime={ticket.createdAt.toISOString()}>{formatDate(ticket.createdAt)}</time>
                     </td>
                   </tr>
                 ))

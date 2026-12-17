@@ -5,11 +5,21 @@ import { audit } from "@/lib/audit"
 import { toCsv } from "@/lib/csv"
 import { exportTickets, parseTicketQuery } from "@/lib/ticket-query"
 
+const MAX_EXPORTS_PER_HOUR = 10
+
 // "Zweiter Weg" für die Daten: Export der sichtbaren Tickets als CSV.
 // Berechtigung wie in der Liste: USER erhalten nur eigene Tickets, Mitarbeiter alle.
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+
+  // Begrenzung gegen wiederholte schwere Abfragen und gegen das Fluten des Protokolls.
+  const exportsLastHour = await prisma.auditLog.count({
+    where: { actorId: user.id, action: "tickets.exported", createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+  })
+  if (exportsLastHour >= MAX_EXPORTS_PER_HOUR) {
+    return NextResponse.json({ error: "Too many exports. Please try again later." }, { status: 429 })
+  }
 
   const query = parseTicketQuery(Object.fromEntries(request.nextUrl.searchParams))
   const tickets = await exportTickets(user, query)
@@ -26,7 +36,8 @@ export async function GET(request: NextRequest) {
     { header: "category", value: (t) => t.category?.name },
     { header: "team", value: (t) => t.team?.name },
     { header: "creator", value: (t) => t.creator.email },
-    { header: "assignee", value: (t) => t.assignee?.email },
+    // Interne E-Mail-Adressen von Mitarbeitern sehen normale Benutzer nicht.
+    { header: "assignee", value: (t) => (user.role === "USER" ? t.assignee?.name : t.assignee?.email) },
     { header: "created_at", value: (t) => t.createdAt },
     { header: "due_at", value: (t) => t.dueAt },
     { header: "resolved_at", value: (t) => t.resolvedAt },

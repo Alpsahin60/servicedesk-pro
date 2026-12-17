@@ -12,7 +12,7 @@ import { FieldError, SubmitButton } from "./SubmitButton";
 const field =
   "w-full bg-background border border-border rounded-xl py-3 px-4 text-sm text-foreground focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none transition-all aria-[invalid=true]:border-red-500";
 
-export function NewTicketForm({ categories }: { categories: { id: string; name: string }[] }) {
+export function NewTicketForm({ categories, isStaff }: { categories: { id: string; name: string }[]; isStaff: boolean }) {
   const [state, action] = useActionState<FormState, FormData>(createTicket, {});
   const err = state.fieldErrors ?? {};
   // Vorschau mit derselben Matrix wie auf dem Server; verbindlich ist nur die Berechnung des Servers.
@@ -64,11 +64,11 @@ export function NewTicketForm({ categories }: { categories: { id: string; name: 
       <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <legend className="text-sm font-medium text-foreground mb-2">How serious is it?</legend>
         <div className="space-y-2">
-          <label htmlFor="impact" className="text-xs text-muted-foreground">Impact: who is affected?</label>
-          <select id="impact" name="impact" value={impact} onChange={(e) => setImpact(e.target.value as Level)} className={field}>
+          <label htmlFor="impact" className="text-xs text-muted-foreground">Impact: who is affected?{!isStaff && " (company-wide impact is set by the service desk)"}</label>
+          <select id="impact" name="impact" value={impact} onChange={(e) => setImpact(e.target.value as Level)} aria-invalid={!!err.impact} className={field}>
             <option value="LOW">Only me</option>
             <option value="MEDIUM">Several people or a team</option>
-            <option value="HIGH">The whole company or business-critical</option>
+            {isStaff && <option value="HIGH">The whole company or business-critical</option>}
           </select>
         </div>
         <div className="space-y-2">

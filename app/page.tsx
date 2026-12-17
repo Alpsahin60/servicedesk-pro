@@ -1,19 +1,21 @@
 import { requireUser } from "@/lib/session";
 import Link from "next/link";
 import { SignOutButton } from "@/components/SignOutButton";
-import { TicketIcon, Users, CheckCircle2, Clock, Loader, UserX } from "lucide-react";
+import { TicketIcon, Users, CheckCircle2, Clock, Loader, UserX, AlarmClock, Hourglass } from "lucide-react";
 import { getDashboardStats } from "@/lib/stats";
 
 export default async function Home() {
   const user = await requireUser();
   const stats = await getDashboardStats(user);
   const cards = [
-    { label: "Total", value: stats.total, icon: TicketIcon, color: "text-primary" },
-    { label: "Open", value: stats.open, icon: Clock, color: "text-brand" },
-    { label: "In Progress", value: stats.inProgress, icon: Loader, color: "text-blue-500" },
-    { label: "Resolved", value: stats.done, icon: CheckCircle2, color: "text-green-500" },
+    { label: "Total", value: stats.total, icon: TicketIcon, color: "text-primary", href: "/tickets" },
+    { label: "Open", value: stats.open, icon: Clock, color: "text-brand", href: "/tickets?status=OPEN" },
+    { label: "In Progress", value: stats.inProgress, icon: Loader, color: "text-blue-500", href: "/tickets?status=IN_PROGRESS" },
+    { label: "Resolved", value: stats.done, icon: CheckCircle2, color: "text-green-500", href: "/tickets?status=RESOLVED" },
+    { label: "Overdue", value: stats.overdue, icon: AlarmClock, color: "text-red-500", href: "/tickets?due=overdue" },
+    { label: "Due soon", value: stats.dueSoon, icon: Hourglass, color: "text-amber-500", href: "/tickets?due=soon" },
     ...(stats.unassigned !== null
-      ? [{ label: "Unassigned", value: stats.unassigned, icon: UserX, color: "text-orange-500" }]
+      ? [{ label: "Unassigned", value: stats.unassigned, icon: UserX, color: "text-orange-500", href: "/tickets?unassigned=1" }]
       : []),
   ];
 
@@ -37,9 +39,9 @@ export default async function Home() {
       </header>
       
       <main className="max-w-6xl mx-auto animate-in">
-        <section aria-label="Ticket statistics" className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-          {cards.map(({ label, value, icon: Icon, color }) => (
-            <div key={label} className="bg-card border border-border p-5 rounded-2xl shadow-sm relative overflow-hidden group">
+        <section aria-label="Ticket statistics" className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {cards.map(({ label, value, icon: Icon, color, href }) => (
+            <Link key={label} href={href} className="bg-card border border-border p-5 rounded-2xl shadow-sm relative overflow-hidden group hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-primary transition-colors">
               <div className="absolute top-0 right-0 p-5 opacity-10 group-hover:scale-110 transition-transform" aria-hidden="true">
                 <Icon size={40} />
               </div>
@@ -47,7 +49,7 @@ export default async function Home() {
                 <Icon size={16} className={color} aria-hidden="true" /> {label}
               </h3>
               <p className="text-4xl font-bold text-foreground">{value}</p>
-            </div>
+            </Link>
           ))}
         </section>
 

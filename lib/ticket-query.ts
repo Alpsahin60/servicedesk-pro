@@ -2,9 +2,10 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import type { CurrentUser } from "@/lib/session"
 import { STATUSES, PRIORITIES, ticketScope } from "@/lib/tickets"
-import { publicUserSelect } from "@/lib/selects"
 
 export const PAGE_SIZE = 15
+/** "Bald fällig" = innerhalb der nächsten 8 Stunden. */
+export const DUE_SOON_MS = 8 * 60 * 60 * 1000
 
 // Alle Werte kommen aus der Adresszeile und sind unvertrauenswürdig: ungültige Werte werden verworfen, nicht abgelehnt.
 const queryParams = z.object({
@@ -12,6 +13,8 @@ const queryParams = z.object({
   status: z.enum(STATUSES).optional().catch(undefined),
   priority: z.enum(PRIORITIES).optional().catch(undefined),
   mine: z.literal("1").optional().catch(undefined), // nur Mitarbeiter: mir zugewiesen
+  unassigned: z.literal("1").optional().catch(undefined), // nur Mitarbeiter: offen und niemandem zugewiesen
+  due: z.enum(["overdue", "soon"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 })
 
@@ -24,6 +27,8 @@ export function parseTicketQuery(raw: Record<string, string | string[] | undefin
     status: first(raw.status),
     priority: first(raw.priority),
     mine: first(raw.mine),
+    unassigned: first(raw.unassigned),
+    due: first(raw.due),
     page: first(raw.page) ?? 1,
   })
 }
@@ -33,10 +38,22 @@ export function ticketWhere(user: CurrentUser, query: TicketQuery) {
   return {
     AND: [
       ticketScope(user), // Zugriffsregel zuerst und unabhängig von allen Filtern
-      query.q ? { OR: [{ title: { contains: query.q } }, { description: { contains: query.q } }] } : {},
+      query.q
+        ? {
+            OR: [
+              // searchText ist kleingeschrieben (de-CH): findet auch Umlaute unabhängig von der Schreibweise.
+              { searchText: { contains: query.q.toLocaleLowerCase("de-CH") } },
+              { title: { contains: query.q } },
+              { description: { contains: query.q } },
+            ],
+          }
+        : {},
       query.status ? { status: query.status } : {},
       query.priority ? { priority: query.priority } : {},
       query.mine && user.role !== "USER" ? { assigneeId: user.id } : {},
+      query.unassigned && user.role !== "USER" ? { assigneeId: null, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
+      query.due === "overdue" ? { dueAt: { lt: new Date() }, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
+      query.due === "soon" ? { dueAt: { gte: new Date(), lt: new Date(Date.now() + DUE_SOON_MS) }, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
     ],
   }
 }
@@ -61,8 +78,6 @@ export async function listTickets(user: CurrentUser, query: TicketQuery) {
       createdAt: true,
       dueAt: true,
       category: { select: { name: true } },
-      creator: { select: publicUserSelect },
-      assignee: { select: publicUserSelect },
     },
   })
 
@@ -76,6 +91,8 @@ export function ticketHref(query: TicketQuery, override: Partial<Record<keyof Ti
     status: query.status,
     priority: query.priority,
     mine: query.mine,
+    unassigned: query.unassigned,
+    due: query.due,
     page: query.page > 1 ? String(query.page) : undefined,
     ...override,
   }
@@ -99,7 +116,7 @@ export async function exportTickets(user: CurrentUser, query: TicketQuery) {
       category: { select: { name: true } },
       team: { select: { name: true } },
       creator: { select: { email: true } },
-      assignee: { select: { email: true } },
+      assignee: { select: { name: true, email: true } },
     },
   })
 }

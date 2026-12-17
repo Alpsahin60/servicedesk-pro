@@ -1,8 +1,7 @@
-version: '3.8'
+# Optional und derzeit ungenutzt: die App läuft mit SQLite. Nur für eine spätere Postgres-Migration gedacht.
 services:
   db:
     image: postgres:15-alpine
-    restart: always
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in der Umgebung setzen}

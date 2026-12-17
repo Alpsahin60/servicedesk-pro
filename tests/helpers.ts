@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 type Role = "ADMIN" | "AGENT" | "USER";
 const g = globalThis as { __testSession?: unknown };
 
-export const loginAs = (id: string, role: Role) => {
-  g.__testSession = { user: { id, role, email: `${id}@example.test` } };
+export const loginAs = (id: string, role: Role, loginAt = Date.now()) => {
+  g.__testSession = { loginAt, user: { id, role, email: `${id}@example.test` } };
 };
 export const logout = () => {
   g.__testSession = null;

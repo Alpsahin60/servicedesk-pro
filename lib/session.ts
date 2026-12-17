@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth"
 import { redirect } from "next/navigation"
-import { authOptions } from "@/lib/auth"
+import { SESSION_MAX_AGE_S, authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 
 export type Role = "ADMIN" | "AGENT" | "USER"
@@ -22,8 +22,16 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await getServerSession(authOptions)
   const id = session?.user?.id
   if (!id) return null
-  const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, name: true, email: true } })
+  // Absolute Höchstdauer ab Anmeldung, unabhängig davon, wie oft das Token erneuert wurde.
+  const loginAt = session?.loginAt ?? 0
+  if (Date.now() - loginAt > SESSION_MAX_AGE_S * 1000) return null
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, role: true, name: true, email: true, passwordChangedAt: true },
+  })
   if (!user || !ROLES.includes(user.role)) return null
+  // Passwort nach der Anmeldung geändert: diese Sitzung ist ungültig (auch bei gestohlenen Cookies).
+  if (user.passwordChangedAt && user.passwordChangedAt.getTime() > loginAt) return null
   return { id: user.id, role: user.role as Role, name: user.name, email: user.email }
 }
 

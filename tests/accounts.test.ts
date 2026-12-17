@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { changePassword } from "@/app/account/actions";
 import { createUser as adminCreateUser, updateUser } from "@/app/admin/actions";
-import { authOptions } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { form, loginAs, logout } from "./helpers";
 
 const oldPw = `old-${randomUUID()}`;
@@ -57,13 +57,13 @@ describe("changePassword", () => {
     expect(await prisma.auditLog.count({ where: { action: "user.password_changed", entityId: userId } })).toBe(1);
   });
 
-  it("macht vor der Änderung ausgestellte Sessions ungültig", async () => {
-    const jwt = authOptions.callbacks!.jwt!;
-    const oldToken = { sub: userId, role: "USER", checkedAt: 0, iat: Math.floor(Date.now() / 1000) - 3600 };
-    const result = await jwt({ token: oldToken } as never);
-    expect(result.sub).toBeUndefined();
-    const freshToken = { sub: userId, role: "USER", checkedAt: 0, iat: Math.floor(Date.now() / 1000) + 5 };
-    expect((await jwt({ token: freshToken } as never)).sub).toBe(userId);
+  it("macht vor der Änderung angemeldete Sessions ungültig, auch wenn NextAuth das Token erneuert hat", async () => {
+    const u = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const before = u.passwordChangedAt!.getTime() - 60_000; // angemeldet vor der Änderung
+    loginAs(userId, "USER", before);
+    expect(await getCurrentUser()).toBeNull();
+    loginAs(userId, "USER", u.passwordChangedAt!.getTime() + 1000); // neu angemeldet danach
+    expect(await getCurrentUser()).not.toBeNull();
   });
 });
 
@@ -103,10 +103,10 @@ describe("Admin-Benutzerverwaltung", () => {
     expect(await prisma.auditLog.count({ where: { action: "user.updated", entityId: agentId } })).toBe(1);
   });
 
-  it("verhindert, dass der letzte Admin herabgestuft wird", async () => {
+  it("verhindert, dass sich ein Admin selbst herabstuft (und damit den letzten Admin entfernt)", async () => {
     await prisma.user.deleteMany({ where: { role: "ADMIN", id: { not: adminId } } });
     loginAs(adminId, "ADMIN");
-    expect((await updateUser(adminId, {}, form({ role: "AGENT", teamId: "" }))).error).toMatch(/last administrator/);
+    expect((await updateUser(adminId, {}, form({ role: "AGENT", teamId: "" }))).error).toMatch(/own administrator role/);
     expect((await prisma.user.findUnique({ where: { id: adminId } }))?.role).toBe("ADMIN");
   });
 });

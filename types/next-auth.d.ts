@@ -3,6 +3,8 @@ import "next-auth/jwt";
 
 declare module "next-auth" {
   interface Session {
+    /** Zeitpunkt der Anmeldung (ms). Wird nie erneuert; Grundlage für Passwortwechsel und absolute Laufzeit. */
+    loginAt?: number;
     user: {
       id: string;
       name?: string | null;
@@ -21,7 +23,6 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     role?: string;
-    checkedAt?: number;
-    expired?: boolean;
+    loginAt?: number;
   }
 }

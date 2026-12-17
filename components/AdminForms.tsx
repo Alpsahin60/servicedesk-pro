@@ -55,20 +55,20 @@ export function CreateUserForm({ teams }: { teams: Team[] }) {
   );
 }
 
-export function UserRoleForm({ userId, role, teamId, teams }: { userId: string; role: string; teamId: string | null; teams: Team[] }) {
+export function UserRoleForm({ userId, label, role, teamId, teams }: { userId: string; label: string; role: string; teamId: string | null; teams: Team[] }) {
   const [state, action] = useActionState<FormState, FormData>(updateUser.bind(null, userId), {});
   return (
     <form action={action} className="flex items-center gap-2 justify-end">
-      <label className="sr-only" htmlFor={`role-${userId}`}>Role</label>
+      <label className="sr-only" htmlFor={`role-${userId}`}>Role for {label}</label>
       <select id={`role-${userId}`} name="role" defaultValue={role} className={`${field} w-auto`}>
         <option value="USER">User</option><option value="AGENT">Agent</option><option value="ADMIN">Admin</option>
       </select>
-      <label className="sr-only" htmlFor={`team-${userId}`}>Team</label>
+      <label className="sr-only" htmlFor={`team-${userId}`}>Team for {label}</label>
       <select id={`team-${userId}`} name="teamId" defaultValue={teamId ?? ""} className={`${field} w-auto`}>
         <option value="">No team</option>
         {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
       </select>
-      <SubmitButton className="!py-1.5 !px-3 text-sm">Save</SubmitButton>
+      <SubmitButton className="!py-1.5 !px-3 text-sm">Save<span className="sr-only"> {label}</span></SubmitButton>
       <span role="status" aria-live="polite" className={`text-xs w-24 text-left ${state.error ? "text-red-500" : "text-green-500"}`}>
         {state.error ?? (state.ok ? "Saved" : "")}
       </span>

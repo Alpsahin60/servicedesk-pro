@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client'
 import * as bcrypt from 'bcryptjs'
+import { BCRYPT_COST } from '../lib/password'
 import { randomBytes } from 'node:crypto'
+import { computePriority, dueAtFor } from '../lib/sla'
 
 const prisma = new PrismaClient()
 
@@ -12,7 +14,7 @@ async function main() {
 
   // Kein festes Passwort im Code: zufällig erzeugen und einmalig ausgeben (oder SEED_PASSWORD setzen).
   const seedPassword = process.env.SEED_PASSWORD ?? randomBytes(12).toString('base64url')
-  const hashedPassword = await bcrypt.hash(seedPassword, 10)
+  const hashedPassword = await bcrypt.hash(seedPassword, BCRYPT_COST)
 
   // Teams: jede Kategorie gehört genau einem Team (automatische Zuweisung).
   const hwTeam = await prisma.team.upsert({ where: { name: 'Hardware Support' }, update: {}, create: { name: 'Hardware Support' } })
@@ -43,6 +45,18 @@ async function main() {
       teamId: nwTeam.id,
     },
   })
+
+  // Je Team ein Mitarbeiter, damit die automatische Zuweisung für jede Kategorie greift.
+  for (const [email, name, teamId] of [
+    ['hardware@example.com', 'Hannah Hardware', hwTeam.id],
+    ['software@example.com', 'Sam Software', swTeam.id],
+  ] as const) {
+    await prisma.user.upsert({
+      where: { email },
+      update: {},
+      create: { email, name, password: hashedPassword, role: 'AGENT', teamId },
+    })
+  }
 
   // Create a Regular User
   const user = await prisma.user.upsert({
@@ -75,40 +89,34 @@ async function main() {
     create: { teamId: nwTeam.id, name: 'Network', description: 'Connectivity problems' },
   })
 
-  // Create a sample ticket
-  await prisma.ticket.create({
-    data: {
-      title: 'Laptop won\'t turn on',
-      description: 'Pressing the power button does nothing. Display is black.',
-      priority: 'HIGH',
-      status: 'OPEN',
-      creatorId: user.id,
-      categoryId: hwCategory.id,
-    }
-  })
-
-  await prisma.ticket.create({
-    data: {
-      title: 'Cannot access internal wiki',
-      description: 'Getting a 403 Forbidden error when trying to access the engineering wiki.',
-      priority: 'MEDIUM',
-      status: 'IN_PROGRESS',
-      creatorId: user.id,
-      assigneeId: agent.id,
-      categoryId: nwCategory.id,
-    }
-  })
-
-  await prisma.ticket.create({
-    data: {
-      title: 'Need Adobe Creative Cloud license',
-      description: 'Need access to Photoshop and Illustrator for the marketing project.',
-      priority: 'LOW',
-      status: 'OPEN',
-      creatorId: user.id,
-      categoryId: swCategory.id,
-    }
-  })
+  // Beispiel-Tickets: Priorität, Frist und Team werden mit derselben Logik berechnet wie in der App,
+  // und das Seeden ist wiederholbar (kein doppeltes Anlegen).
+  const samples = [
+    { title: "Laptop won't turn on", description: 'Pressing the power button does nothing. Display is black.', impact: 'MEDIUM', urgency: 'HIGH', status: 'OPEN', category: hwCategory, assigneeId: null },
+    { title: 'Cannot access internal wiki', description: 'Getting a 403 Forbidden error when trying to access the engineering wiki.', impact: 'LOW', urgency: 'MEDIUM', status: 'IN_PROGRESS', category: nwCategory, assigneeId: agent.id },
+    { title: 'Need Adobe Creative Cloud license', description: 'Need access to Photoshop and Illustrator for the marketing project.', impact: 'LOW', urgency: 'LOW', status: 'OPEN', category: swCategory, assigneeId: null },
+  ] as const
+  for (const sample of samples) {
+    const exists = await prisma.ticket.findFirst({ where: { title: sample.title, creatorId: user.id }, select: { id: true } })
+    if (exists) continue
+    const priority = computePriority(sample.impact, sample.urgency)
+    await prisma.ticket.create({
+      data: {
+        title: sample.title,
+        description: sample.description,
+        searchText: `${sample.title} ${sample.description}`.toLocaleLowerCase('de-CH'),
+        impact: sample.impact,
+        urgency: sample.urgency,
+        priority,
+        status: sample.status,
+        dueAt: dueAtFor(priority, new Date()),
+        creatorId: user.id,
+        assigneeId: sample.assigneeId,
+        categoryId: sample.category.id,
+        teamId: sample.category.teamId,
+      },
+    })
+  }
 
   console.log('Database seeded! Demo password (shown once):', seedPassword)
 }

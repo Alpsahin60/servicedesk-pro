@@ -5,10 +5,10 @@ import { z } from "zod"
 import bcrypt from "bcryptjs"
 import { prisma } from "./prisma"
 import { audit } from "./audit"
-import { LOGIN_MAX_FAILURES, LOGIN_MAX_FAILURES_PER_IP, isBlocked, recordFailure, resetFailures } from "./rate-limit"
+import { BCRYPT_COST } from "./password"
+import { LOGIN_MAX_FAILURES, LOGIN_MAX_FAILURES_PER_IP, clientIpFromForwarded, isBlocked, recordFailure, resetFailures } from "./rate-limit"
 
-const SESSION_MAX_AGE_S = 8 * 60 * 60 // 8 Stunden
-const ROLE_RECHECK_MS = 5 * 60 * 1000 // Rolle höchstens alle 5 Minuten neu aus der DB laden
+export const SESSION_MAX_AGE_S = 8 * 60 * 60 // 8 Stunden, gilt auch als absolute Höchstdauer
 
 const credentialsSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -18,7 +18,7 @@ const credentialsSchema = z.object({
 // Vergleich gegen einen Dummy-Hash, wenn der Benutzer nicht existiert:
 // so dauert die Antwort gleich lang und verrät nicht, ob die E-Mail bekannt ist.
 let dummyHash: string | undefined
-const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("dummy-password-for-timing", 10))
+const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("dummy-password-for-timing", BCRYPT_COST))
 
 export async function authorizeCredentials(raw: unknown, clientIp?: string) {
   const parsed = credentialsSchema.safeParse(raw)
@@ -70,47 +70,29 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials, req) {
         // x-forwarded-for ist vom Client fälschbar und nur hinter einem eigenen Reverse-Proxy glaubwürdig.
-        let ip: string | undefined
-        if (process.env.TRUST_PROXY === "1") {
-          const forwarded = req?.headers?.["x-forwarded-for"]
-          ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() || undefined
-        }
+        // TRUST_PROXY = Anzahl eigener Reverse-Proxys vor der App (0/leer = X-Forwarded-For nicht verwenden).
+        const forwarded = req?.headers?.["x-forwarded-for"]
+        const ip = clientIpFromForwarded(
+          Array.isArray(forwarded) ? forwarded.join(",") : forwarded,
+          Number(process.env.TRUST_PROXY) || 0,
+        )
         return authorizeCredentials(credentials, ip)
       },
     }),
   ],
   callbacks: {
     async jwt({ token, user }) {
-      const now = Date.now()
       if (user) {
+        // Beim Anmelden einmalig gesetzt und danach nie überschrieben (NextAuth erneuert iat/exp bei jeder Session-Abfrage).
         token.role = user.role
-        token.checkedAt = now
-        return token
-      }
-      // Rolle regelmässig gegen die DB prüfen: Entzogene Rechte oder gelöschte Konten
-      // sollen nicht bis zum Ablauf der Session weiterwirken.
-      if (token.sub && now - (token.checkedAt ?? 0) > ROLE_RECHECK_MS) {
-        const current = await prisma.user.findUnique({
-          where: { id: token.sub },
-          select: { role: true, passwordChangedAt: true },
-        })
-        // Konto gelöscht oder Passwort nach Ausstellung der Session geändert: Session ungültig.
-        const issuedAtMs = Number(token.iat ?? 0) * 1000
-        if (!current || (current.passwordChangedAt && current.passwordChangedAt.getTime() > issuedAtMs)) {
-          return { ...token, role: undefined, sub: undefined, expired: true }
-        }
-        token.role = current.role
-        token.checkedAt = now
+        token.loginAt = Date.now()
       }
       return token
     },
     async session({ session, token }) {
-      if (!token.sub || !token.role) {
-        // Konto gelöscht: Session wird ungültig.
-        return { ...session, user: undefined as never }
-      }
-      session.user.role = token.role
-      session.user.id = token.sub
+      session.loginAt = token.loginAt
+      if (token.sub) session.user.id = token.sub
+      if (token.role) session.user.role = token.role
       return session
     },
   },

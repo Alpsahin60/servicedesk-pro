@@ -12,6 +12,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Alle Testdateien teilen sich eine SQLite-Datei: nacheinander ausführen, sonst stören sie sich gegenseitig.
+    fileParallelism: false,
     include: ["tests/**/*.test.ts"],
     globalSetup: ["./tests/global-setup.ts"],
     setupFiles: ["./tests/setup.ts"],

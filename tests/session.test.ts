@@ -70,3 +70,28 @@ describe("Quellcode-Regeln", () => {
     for (const f of actions) expect(readFileSync(f, "utf8")).not.toMatch(/throw new Error/);
   });
 });
+
+describe("Sitzungsdauer und Passwortwechsel", () => {
+  it("lehnt Sitzungen ab, die älter als die absolute Höchstdauer sind", async () => {
+    const u = await createUser("sess-old@example.test", "USER");
+    loginAs(u.id, "USER", Date.now() - 9 * 3600 * 1000); // 9 Stunden alt, Limit 8 Stunden
+    expect(await getCurrentUser()).toBeNull();
+    loginAs(u.id, "USER", Date.now() - 3600 * 1000);
+    expect(await getCurrentUser()).not.toBeNull();
+  });
+
+  it("lehnt Sitzungen ohne Anmeldezeitpunkt ab", async () => {
+    const u = await createUser("sess-nologinat@example.test", "USER");
+    (globalThis as { __testSession?: unknown }).__testSession = { user: { id: u.id, role: "USER" } };
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it("lehnt Sitzungen ab, die vor einem Passwortwechsel begonnen haben", async () => {
+    const u = await createUser("sess-pw@example.test", "USER");
+    const loginAt = Date.now() - 1000;
+    loginAs(u.id, "USER", loginAt);
+    expect(await getCurrentUser()).not.toBeNull();
+    await prisma.user.update({ where: { id: u.id }, data: { passwordChangedAt: new Date() } });
+    expect(await getCurrentUser()).toBeNull();
+  });
+});

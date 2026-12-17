@@ -24,6 +24,17 @@ model User {
 
   teamId        String?
   team          Team?     @relation(fields: [teamId], references: [id])
+  orgId         String?
+  org           Organization? @relation(fields: [orgId], references: [id])
+
+  // Zwei-Faktor-Anmeldung (TOTP, RFC 6238). Das Geheimnis liegt verschlüsselt in der Datenbank.
+  totpSecret    String?
+  totpEnabled   Boolean   @default(false)
+  totpLastStep  Int?
+  recoveryCodes RecoveryCode[]
+  notifications Notification[]
+  timeEntries   TimeEntry[]
+  anonymizedAt  DateTime?
 
   createdTickets Ticket[]  @relation("TicketCreator")
   assignedTickets Ticket[] @relation("TicketAssignee")
@@ -39,6 +50,8 @@ model Ticket {
   id          String         @id @default(cuid())
   title       String
   description String
+  // Kleingeschriebener Suchtext (de-CH): SQLite-LIKE ignoriert Gross-/Kleinschreibung nur bei ASCII, Umlaute nicht.
+  searchText  String   @default("")
   status      String   @default("OPEN")
   // Priorität wird aus Auswirkung x Dringlichkeit berechnet (ITIL-Matrix), nicht frei gewählt.
   impact      String   @default("MEDIUM")
@@ -46,6 +59,8 @@ model Ticket {
   priority    String   @default("MEDIUM")
   dueAt       DateTime?
   resolvedAt  DateTime?
+  firstResponseAt DateTime?  // erste Reaktion eines Mitarbeiters (für Reaktionszeit)
+  breachedAt  DateTime?      // Zeitpunkt der ersten Fristverletzung, bleibt dauerhaft erhalten
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -61,8 +76,13 @@ model Ticket {
   teamId      String?
   team        Team?     @relation(fields: [teamId], references: [id])
 
+  // Organisation des Erstellers zum Zeitpunkt der Erfassung (nur Zuordnung für Berichte, keine Mandantentrennung).
+  orgId       String?
+  org         Organization? @relation(fields: [orgId], references: [id])
+
   comments    Comment[]
   assignments AssignmentLog[]
+  timeEntries TimeEntry[]
 
   // Indizes für die häufigen Abfragen: Liste pro Ersteller, Filter nach Status/Zuweisung, Sortierung nach Datum.
   @@index([creatorId, createdAt])
@@ -100,6 +120,8 @@ model AssignmentLog {
   fromId    String?
   toId      String?
   reason    String
+  // WRONG_CATEGORY | EXPERTISE | WORKLOAD | OTHER: Grundlage für die Umleitungsquote
+  reasonCode String  @default("OTHER")
   automatic Boolean  @default(false)
   actorId   String?
   actor     User?    @relation("AssignmentActor", fields: [actorId], references: [id])
@@ -173,4 +195,49 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+model Organization {
+  id      String   @id @default(cuid())
+  name    String   @unique
+  users   User[]
+  tickets Ticket[]
+}
+
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String    @unique // nur der Hash wird gespeichert
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   String
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model TimeEntry {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  minutes   Int
+  note      String
+  billable  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([userId, createdAt])
 }

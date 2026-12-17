@@ -12,7 +12,7 @@ export type FormState = {
   ok?: boolean
   error?: string
   /** Maschinenlesbarer Grund, damit der Client reagieren kann (statt HTTP 500 durch geworfene Fehler). */
-  code?: "unauthorized" | "forbidden" | "invalid" | "not_found" | "rate_limited"
+  code?: "unauthorized" | "forbidden" | "invalid" | "not_found" | "rate_limited" | "conflict"
   fieldErrors?: Record<string, string[] | undefined>
 }
 
@@ -30,6 +30,13 @@ export function ticketScope(user: Pick<CurrentUser, "id" | "role">) {
 }
 
 // Begrenzungen gegen Missbrauch (Speicher, Spam)
+export const CONFLICT: FormState = {
+  error: "This ticket was changed by someone else in the meantime. Please reload the page and try again.",
+  code: "conflict",
+}
+
+export const REASON_CODES = ["WRONG_CATEGORY", "EXPERTISE", "WORKLOAD", "OTHER"] as const
+
 export const MAX_TICKETS_PER_HOUR = 20
 export const MAX_COMMENTS_PER_HOUR = 60
 
@@ -54,6 +61,8 @@ export const updateTicketSchema = z.object({
   urgency: z.enum(LEVELS),
   assigneeId: z.string().trim().max(64), // leer = nicht zugewiesen
   reason: z.string().trim().max(300),
+  reasonCode: z.enum(REASON_CODES),
+  version: z.string().max(40), // updatedAt, wie es der Benutzer gesehen hat (optimistisches Sperren)
 })
 
 export function fieldErrorsOf(error: z.ZodError): FormState {

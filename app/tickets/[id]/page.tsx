@@ -9,6 +9,7 @@ import { isStaff } from "@/lib/session";
 import { ticketScope } from "@/lib/tickets";
 import { publicUserSelect } from "@/lib/selects";
 import { isOverdue } from "@/lib/sla";
+import { formatDateTime } from "@/lib/format";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -33,31 +34,6 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
     }
   });
 
-  const staff = isStaff(user)
-    ? await prisma.user.findMany({
-        where: { role: { in: ["AGENT", "ADMIN"] } },
-        select: { id: true, name: true, email: true },
-        orderBy: { name: "asc" },
-      })
-    : [];
-
-  const activity = isStaff(user) && ticket
-    ? await prisma.auditLog.findMany({
-        where: { entity: "ticket", entityId: ticket.id },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-        select: { id: true, action: true, details: true, createdAt: true, actor: { select: publicUserSelect } },
-      })
-    : [];
-  const assignments = isStaff(user) && ticket
-    ? await prisma.assignmentLog.findMany({
-        where: { ticketId: ticket.id },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-        select: { id: true, reason: true, automatic: true, createdAt: true, actor: { select: publicUserSelect } },
-      })
-    : [];
-
   if (!ticket) {
     return (
       <div className="min-h-screen p-8 bg-background flex flex-col items-center justify-center">
@@ -67,10 +43,38 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
     );
   }
 
+  // Zusatzdaten nur für Mitarbeiter und erst nach der Zugriffsprüfung, parallel geladen.
+  const staffView = isStaff(user);
+  const [staff, activity, assignments] = staffView
+    ? await Promise.all([
+        prisma.user.findMany({
+          where: { role: { in: ["AGENT", "ADMIN"] } },
+          select: { id: true, name: true, email: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.auditLog.findMany({
+          where: { entity: "ticket", entityId: ticket.id },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: { id: true, action: true, createdAt: true, actor: { select: publicUserSelect } },
+        }),
+        prisma.assignmentLog.findMany({
+          where: { ticketId: ticket.id },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { id: true, reason: true, reasonCode: true, automatic: true, createdAt: true, actor: { select: publicUserSelect } },
+        }),
+      ])
+    : [[], [], []];
+  // Mitarbeiter, die nicht mehr in der Liste stehen (z. B. herabgestuft), bleiben als aktuelle Zuweisung auswählbar.
+  const staffOptions = ticket.assignee && !staff.some((u) => u.id === ticket.assigneeId)
+    ? [...staff, { id: ticket.assignee.id, name: ticket.assignee.name, email: ticket.assignee.email }]
+    : staff;
+
   return (
-    <div className="min-h-screen p-8 bg-background">
+    <div className="min-h-screen p-4 sm:p-8 bg-background">
       <header className="flex items-center gap-4 mb-8 pb-4 border-b border-border">
-        <Link href="/tickets" className="text-muted-foreground hover:text-foreground transition-colors">
+        <Link href="/tickets" aria-label="Back to tickets" className="text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft size={20} />
         </Link>
         <div>
@@ -101,9 +105,9 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
                   <div key={comment.id} className="bg-muted/30 border border-border p-4 rounded-xl">
                     <div className="flex justify-between items-center mb-2">
                       <span className="font-medium text-sm text-foreground">{comment.author.name || comment.author.email}</span>
-                      <span className="text-xs text-muted-foreground">{new Date(comment.createdAt).toLocaleString()}</span>
+                      <span className="text-xs text-muted-foreground">{formatDateTime(comment.createdAt)}</span>
                     </div>
-                    <p className="text-sm text-foreground">{comment.content}</p>
+                    <p className="text-sm text-foreground whitespace-pre-wrap break-words">{comment.content}</p>
                   </div>
                 ))
               )}
@@ -119,8 +123,8 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
                 <ul className="mb-4 space-y-1 text-sm text-muted-foreground">
                   {assignments.map((a) => (
                     <li key={a.id}>
-                      <span className="text-foreground">Assignment</span>: {a.reason}{" "}
-                      <span className="text-xs">({a.automatic ? "automatic" : a.actor?.name || a.actor?.email}, {a.createdAt.toISOString().slice(0, 16).replace("T", " ")})</span>
+                      <span className="text-foreground">Assignment ({a.reasonCode.toLowerCase().replace("_", " ")})</span>: {a.reason}{" "}
+                      <span className="text-xs">({a.automatic ? "automatic" : a.actor?.name || a.actor?.email}, {formatDateTime(a.createdAt)})</span>
                     </li>
                   ))}
                 </ul>
@@ -128,7 +132,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               <ol className="space-y-1 text-sm">
                 {activity.map((e) => (
                   <li key={e.id} className="text-muted-foreground">
-                    <time dateTime={e.createdAt.toISOString()} className="text-xs">{e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</time>{" "}
+                    <time dateTime={e.createdAt.toISOString()} className="text-xs">{formatDateTime(e.createdAt)}</time>{" "}
                     <span className="text-foreground">{e.action}</span> by {e.actor?.name || e.actor?.email || "system"}
                   </li>
                 ))}
@@ -147,7 +151,8 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
                 impact={ticket.impact}
                 urgency={ticket.urgency}
                 assigneeId={ticket.assigneeId}
-                staff={staff}
+                staff={staffOptions}
+                version={ticket.updatedAt.toISOString()}
               />
             </div>
           )}
@@ -181,7 +186,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               <div>
                 <p className="text-xs text-muted-foreground">Due</p>
                 <p className="font-medium text-sm text-foreground">
-                  {ticket.dueAt ? ticket.dueAt.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—"}
+                  {ticket.dueAt ? formatDateTime(ticket.dueAt) : "—"}
                   {isOverdue(ticket) && <span className="ml-2 text-xs font-semibold text-red-500">Overdue</span>}
                 </p>
               </div>
@@ -217,7 +222,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Assignee</p>
-                <p className="font-medium text-sm text-foreground">{ticket.assignee?.name || ticket.assignee?.email || 'Unassigned'}</p>
+                <p className="font-medium text-sm text-foreground">{staffView ? (ticket.assignee?.name || ticket.assignee?.email || 'Unassigned') : (ticket.assignee ? (ticket.assignee.name || 'Support team') : 'Unassigned')}</p>
               </div>
             </div>
           </div>

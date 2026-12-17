@@ -20,7 +20,7 @@ afterAll(() => prisma.$disconnect());
 describe("getDashboardStats", () => {
   it("zählt für einen USER nur eigene Tickets und verbirgt Mitarbeiter-Kennzahlen", async () => {
     const s = await getDashboardStats({ id: userA.id, role: "USER" });
-    expect(s).toEqual({ total: 3, open: 1, inProgress: 1, done: 1, unassigned: null });
+    expect(s).toEqual({ total: 3, open: 1, inProgress: 1, done: 1, unassigned: null, overdue: 0, dueSoon: 0 });
   });
 
   it("zählt für Mitarbeiter alle Tickets inkl. nicht zugewiesener offener", async () => {

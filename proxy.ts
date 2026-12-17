@@ -57,6 +57,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Nicht für API-Routen (NextAuth regelt sich selbst), statische Dateien und Bilder.
-    "/((?!api|_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico).*)",
   ],
 }
