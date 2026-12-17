@@ -2,7 +2,8 @@ import { requireUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { Shield, ArrowLeft, Users, Tag } from "lucide-react";
+import { Shield, ArrowLeft, Users, Tag, ScrollText } from "lucide-react";
+import { CreateUserForm, UserRoleForm } from "@/components/AdminForms";
 
 export default async function AdminDashboard() {
   const user = await requireUser();
@@ -11,12 +12,20 @@ export default async function AdminDashboard() {
     redirect("/");
   }
 
+  // Nie den Passwort-Hash laden: nur die Felder, die angezeigt werden.
   const users = await prisma.user.findMany({
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: "desc" },
+    select: { id: true, name: true, email: true, role: true, teamId: true, createdAt: true },
   });
-
+  const teams = await prisma.team.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const categories = await prisma.category.findMany({
-    orderBy: { name: 'asc' }
+    orderBy: { name: "asc" },
+    include: { team: { select: { name: true } } },
+  });
+  const audit = await prisma.auditLog.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 15,
+    select: { id: true, action: true, entity: true, createdAt: true, actor: { select: { email: true } } },
   });
 
   return (
@@ -39,13 +48,15 @@ export default async function AdminDashboard() {
             <Users size={20} className="text-primary" />
             <h2 className="text-lg font-semibold text-foreground">User Management</h2>
           </div>
-          <table className="w-full text-sm text-left">
+          <CreateUserForm teams={teams} />
+          <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-sm text-left min-w-[720px]">
             <thead className="bg-muted/50 text-muted-foreground border-b border-border">
               <tr>
-                <th className="px-6 py-4 font-medium">Name</th>
-                <th className="px-6 py-4 font-medium">Email</th>
-                <th className="px-6 py-4 font-medium">Role</th>
-                <th className="px-6 py-4 font-medium text-right">Joined</th>
+                <th scope="col" className="px-6 py-4 font-medium">Name</th>
+                <th scope="col" className="px-6 py-4 font-medium">Email</th>
+                <th scope="col" className="px-6 py-4 font-medium text-right">Role and team</th>
+                <th scope="col" className="px-6 py-4 font-medium text-right">Joined</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -53,22 +64,15 @@ export default async function AdminDashboard() {
                 <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-6 py-4 font-medium text-foreground">{u.name || 'Unnamed'}</td>
                   <td className="px-6 py-4 text-muted-foreground">{u.email}</td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                      u.role === 'ADMIN' ? 'bg-brand/10 text-brand border-brand/20' :
-                      u.role === 'AGENT' ? 'bg-primary/10 text-primary border-primary/20' :
-                      'bg-muted text-muted-foreground border-border'
-                    }`}>
-                      {u.role}
-                    </span>
-                  </td>
+                  <td className="px-6 py-3"><UserRoleForm userId={u.id} role={u.role} teamId={u.teamId} teams={teams} /></td>
                   <td className="px-6 py-4 text-right text-muted-foreground">
-                    {new Date(u.createdAt).toLocaleDateString()}
+                    {u.createdAt.toISOString().slice(0, 10)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* Categories Section */}
@@ -82,6 +86,7 @@ export default async function AdminDashboard() {
               <tr>
                 <th className="px-6 py-4 font-medium">Name</th>
                 <th className="px-6 py-4 font-medium">Description</th>
+                <th className="px-6 py-4 font-medium">Team</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -89,12 +94,28 @@ export default async function AdminDashboard() {
                 <tr key={c.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-6 py-4 font-medium text-foreground">{c.name}</td>
                   <td className="px-6 py-4 text-muted-foreground">{c.description || '-'}</td>
+                  <td className="px-6 py-4 text-muted-foreground">{c.team?.name ?? '-'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
+        <section aria-labelledby="audit-heading" className="bg-card glass-card border border-border rounded-2xl shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-border flex items-center gap-2">
+            <ScrollText size={20} className="text-primary" />
+            <h2 id="audit-heading" className="text-lg font-semibold text-foreground">Recent activity (audit log)</h2>
+          </div>
+          <ol className="p-6 space-y-1 text-sm">
+            {audit.length === 0 && <li className="text-muted-foreground">No entries yet.</li>}
+            {audit.map((e) => (
+              <li key={e.id} className="text-muted-foreground">
+                <time dateTime={e.createdAt.toISOString()} className="text-xs">{e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</time>{" "}
+                <span className="text-foreground">{e.action}</span> on {e.entity} by {e.actor?.email ?? "system"}
+              </li>
+            ))}
+          </ol>
+        </section>
       </main>
     </div>
   );

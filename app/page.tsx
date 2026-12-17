@@ -26,6 +26,12 @@ export default async function Home() {
             <p className="font-medium text-sm text-foreground">{user.name}</p>
             <p className="text-xs text-primary capitalize font-medium">Role: {user.role}</p>
           </div>
+          <Link
+            href="/account"
+            className="text-sm text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
+          >
+            Account
+          </Link>
           <SignOutButton />
         </div>
       </header>

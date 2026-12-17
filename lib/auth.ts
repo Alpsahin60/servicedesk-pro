@@ -75,9 +75,13 @@ export const authOptions: NextAuthOptions = {
       if (token.sub && now - (token.checkedAt ?? 0) > ROLE_RECHECK_MS) {
         const current = await prisma.user.findUnique({
           where: { id: token.sub },
-          select: { role: true },
+          select: { role: true, passwordChangedAt: true },
         })
-        if (!current) return { ...token, role: undefined, sub: undefined, expired: true }
+        // Konto gelöscht oder Passwort nach Ausstellung der Session geändert: Session ungültig.
+        const issuedAtMs = Number(token.iat ?? 0) * 1000
+        if (!current || (current.passwordChangedAt && current.passwordChangedAt.getTime() > issuedAtMs)) {
+          return { ...token, role: undefined, sub: undefined, expired: true }
+        }
         token.role = current.role
         token.checkedAt = now
       }
