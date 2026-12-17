@@ -1,22 +1,14 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { PlusCircle, ArrowLeft } from "lucide-react";
 
 export default async function TicketsPage() {
-  const session = await getServerSession(authOptions);
+  const user = await requireUser();
 
-  if (!session) {
-    redirect("/login");
-  }
-
-  const userRole = session.user.role;
-  const userId = session.user.id;
 
   const tickets = await prisma.ticket.findMany({
-    where: userRole === "USER" ? { creatorId: userId } : {},
+    where: user.role === "USER" ? { creatorId: user.id } : {},
     orderBy: { createdAt: 'desc' },
     include: {
       creator: true,

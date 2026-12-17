@@ -1,15 +1,9 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
 import Link from "next/link";
 import { LogOut, TicketIcon, Users, CheckCircle2, Clock } from "lucide-react";
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    redirect("/login");
-  }
+  const user = await requireUser();
 
   return (
     <div className="min-h-screen p-8 bg-background">
@@ -17,8 +11,8 @@ export default async function Home() {
         <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
         <div className="flex items-center gap-4">
           <div className="text-right">
-            <p className="font-medium text-sm text-foreground">{session.user?.name}</p>
-            <p className="text-xs text-primary capitalize font-medium">Role: {session.user.role}</p>
+            <p className="font-medium text-sm text-foreground">{user.name}</p>
+            <p className="text-xs text-primary capitalize font-medium">Role: {user.role}</p>
           </div>
           <Link
             prefetch={false}
@@ -88,7 +82,7 @@ export default async function Home() {
                </div>
                <span className="font-medium group-hover:underline text-center">New Ticket</span>
             </Link>
-            {session.user.role === "ADMIN" && (
+            {user.role === "ADMIN" && (
               <Link href="/admin" className="flex flex-col items-center gap-3 text-muted-foreground hover:text-brand transition-colors group w-32">
                  <div className="w-14 h-14 rounded-full bg-secondary border border-border flex items-center justify-center group-hover:bg-brand/10 group-hover:border-brand/30 transition-all shadow-sm">
                    <Users size={24} className="group-hover:scale-110 transition-transform text-foreground group-hover:text-brand" />

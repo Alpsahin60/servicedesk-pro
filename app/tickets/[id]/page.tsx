@@ -1,27 +1,18 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowLeft, User, Tag, AlertCircle, MessageSquare } from "lucide-react";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
-
-  if (!session) {
-    redirect("/login");
-  }
+  const user = await requireUser();
 
   const { id } = await params;
-
-  const userRole = session.user.role;
-  const userId = session.user.id;
 
   // Zugriffskontrolle (OWASP A01): Ein USER darf nur eigene Tickets sehen.
   // Fremde Tickets liefern dieselbe "not found"-Seite wie nicht vorhandene,
   // damit nicht erkennbar ist, ob eine ID existiert.
   const ticket = await prisma.ticket.findFirst({
-    where: userRole === "USER" ? { id, creatorId: userId } : { id },
+    where: user.role === "USER" ? { id, creatorId: user.id } : { id },
     include: {
       creator: true,
       assignee: true,

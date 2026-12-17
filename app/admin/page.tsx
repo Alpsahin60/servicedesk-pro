@@ -1,14 +1,13 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Shield, ArrowLeft, Users, Tag } from "lucide-react";
 
 export default async function AdminDashboard() {
-  const session = await getServerSession(authOptions);
+  const user = await requireUser();
 
-  if (!session || session.user.role !== "ADMIN") {
+  if (user.role !== "ADMIN") {
     redirect("/");
   }
 

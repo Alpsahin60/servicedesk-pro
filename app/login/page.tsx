@@ -24,7 +24,11 @@ export default function LoginPage() {
     });
 
     if (res?.error) {
-      setError("Invalid email or password");
+      setError(
+        res.error === "TooManyAttempts"
+          ? "Too many failed attempts. Please try again in 15 minutes."
+          : "Invalid email or password",
+      );
       setIsLoading(false);
     } else {
       router.push("/");
@@ -106,11 +110,6 @@ export default function LoginPage() {
               )}
             </button>
             
-            <div className="text-center mt-6 p-4 bg-muted/20 rounded-xl border border-border/50 text-xs text-muted-foreground">
-              <p className="mb-1 font-medium text-foreground">Demo Accounts:</p>
-              <p>Admin: admin@example.com</p>
-              <p>Agent: agent@example.com</p>
-            </div>
           </form>
         </div>
       </div>
