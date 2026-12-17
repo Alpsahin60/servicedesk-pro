@@ -209,12 +209,14 @@ describe("Seiten ohne Passwort-Hash", () => {
   it("die Admin-Seite gibt keinen Hash aus, auch wenn Benutzer einen haben", async () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const Admin = (await import("@/app/(app)/admin/page")).default;
-    await prisma.user.update({ where: { id: aliceId }, data: { password: "$2b$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ0123" } });
+    // Wert zur Laufzeit gebaut: sieht aus wie ein bcrypt-Hash, ist aber frei erfunden.
+    const fakeHash = ["", "2b", "12", randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "").slice(0, 21)].join("$");
+    await prisma.user.update({ where: { id: aliceId }, data: { password: fakeHash } });
     loginAs(adminId, "ADMIN");
     const html = renderToStaticMarkup(await Admin());
     expect(html).toContain("hd-alice@example.test");
     expect(html).not.toContain("$2b$");
-    expect(html).not.toContain("abcdefghijklmnopqrstuv");
+    expect(html).not.toContain(fakeHash.slice(-30));
   });
 });
 
