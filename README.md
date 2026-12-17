@@ -55,17 +55,18 @@ npx prisma db seed      # seed demo accounts, categories, sample tickets
 npm run dev             # http://localhost:3000
 ```
 
-Create a `.env` in the project root with at minimum:
+Copy `.env.example` to `.env` (never committed) and fill in the values. Generate the
+secret yourself, e.g. `openssl rand -base64 32`:
 
 ```env
 DATABASE_URL="file:./prisma/dev.db"
-NEXTAUTH_SECRET="any-long-random-string-for-local-dev"
+NEXTAUTH_SECRET=""   # required, generate with: openssl rand -base64 32
 NEXTAUTH_URL="http://localhost:3000"
 ```
 
 ### Demo accounts
 
-The seeder creates three accounts. Password for all of them is `password123`.
+The seeder creates three accounts. It generates a random password and prints it once to the console (set `SEED_PASSWORD` to choose your own).
 
 | Role  | Email                 |
 | ----- | --------------------- |

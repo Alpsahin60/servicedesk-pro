@@ -2,6 +2,10 @@ import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowLeft, User, Tag, AlertCircle, MessageSquare } from "lucide-react";
+import { CommentForm } from "@/components/CommentForm";
+import { TicketControls } from "@/components/TicketControls";
+import { isStaff } from "@/lib/session";
+import { ticketScope } from "@/lib/tickets";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -12,17 +16,26 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
   // Fremde Tickets liefern dieselbe "not found"-Seite wie nicht vorhandene,
   // damit nicht erkennbar ist, ob eine ID existiert.
   const ticket = await prisma.ticket.findFirst({
-    where: user.role === "USER" ? { id, creatorId: user.id } : { id },
+    where: { id, ...ticketScope(user) },
     include: {
-      creator: true,
-      assignee: true,
+      // Nur Anzeigefelder laden, nie den Passwort-Hash der Benutzer.
+      creator: { select: { name: true, email: true } },
+      assignee: { select: { name: true, email: true } },
       category: true,
       comments: {
-        include: { author: true },
+        include: { author: { select: { name: true, email: true } } },
         orderBy: { createdAt: 'asc' }
       }
     }
   });
+
+  const staff = isStaff(user)
+    ? await prisma.user.findMany({
+        where: { role: { in: ["AGENT", "ADMIN"] } },
+        select: { id: true, name: true, email: true },
+        orderBy: { name: "asc" },
+      })
+    : [];
 
   if (!ticket) {
     return (
@@ -75,22 +88,23 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               )}
             </div>
             
-            {/* Simple comment form placeholder for UI */}
-            <div className="flex gap-3 mt-4 pt-4 border-t border-border">
-              <textarea 
-                className="flex-1 bg-background border border-border rounded-xl p-3 text-sm resize-none focus:ring-2 focus:ring-primary/50 focus:border-primary outline-none"
-                placeholder="Add a comment..."
-                rows={2}
-              />
-              <button className="bg-primary text-white px-4 py-2 rounded-xl font-medium hover:bg-primary/90 transition-colors self-end shadow-sm">
-                Post
-              </button>
-            </div>
+            <CommentForm ticketId={ticket.id} />
           </div>
         </div>
 
         {/* Sidebar Info */}
         <div className="space-y-6">
+          {isStaff(user) && (
+            <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
+              <TicketControls
+                ticketId={ticket.id}
+                status={ticket.status}
+                priority={ticket.priority}
+                assigneeId={ticket.assigneeId}
+                staff={staff}
+              />
+            </div>
+          )}
           <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm space-y-4">
             <h3 className="font-semibold text-lg border-b border-border pb-3">Details</h3>
             

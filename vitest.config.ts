@@ -14,6 +14,7 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     globalSetup: ["./tests/global-setup.ts"],
+    setupFiles: ["./tests/setup.ts"],
     env: { DATABASE_URL: TEST_DB_URL },
   },
 });

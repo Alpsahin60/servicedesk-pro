@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
+import { ticketScope } from "@/lib/tickets";
 import { PlusCircle, ArrowLeft } from "lucide-react";
 
 export default async function TicketsPage() {
@@ -8,12 +9,12 @@ export default async function TicketsPage() {
 
 
   const tickets = await prisma.ticket.findMany({
-    where: user.role === "USER" ? { creatorId: user.id } : {},
+    where: ticketScope(user),
     orderBy: { createdAt: 'desc' },
     include: {
-      creator: true,
+      creator: { select: { name: true, email: true } },
       category: true,
-      assignee: true,
+      assignee: { select: { name: true, email: true } },
     }
   });
 

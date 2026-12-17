@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { authorizeCredentials } from "@/lib/auth";
 import { LOGIN_MAX_FAILURES, isBlocked, recordFailure, resetFailures } from "@/lib/rate-limit";
 
 const EMAIL = "login-test@example.test";
-const PASSWORD = "Correct-Horse-1";
+// Testpasswort pro Lauf erzeugen, nichts Festes im Code.
+const PASSWORD = `pw-${randomUUID()}`;
 
 beforeAll(async () => {
   await prisma.user.create({

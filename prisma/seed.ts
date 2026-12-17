@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import * as bcrypt from 'bcryptjs'
+import { randomBytes } from 'node:crypto'
 
 const prisma = new PrismaClient()
 
@@ -9,7 +10,9 @@ async function main() {
     throw new Error('Seeding mit Demo-Zugangsdaten ist in Produktion gesperrt.')
   }
 
-  const hashedPassword = await bcrypt.hash('password123', 10)
+  // Kein festes Passwort im Code: zufällig erzeugen und einmalig ausgeben (oder SEED_PASSWORD setzen).
+  const seedPassword = process.env.SEED_PASSWORD ?? randomBytes(12).toString('base64url')
+  const hashedPassword = await bcrypt.hash(seedPassword, 10)
 
   // Create an Admin
   await prisma.user.upsert({
@@ -101,7 +104,7 @@ async function main() {
     }
   })
 
-  console.log('Database seeded!')
+  console.log('Database seeded! Demo password (shown once):', seedPassword)
 }
 
 main()
