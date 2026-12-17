@@ -1,32 +1,30 @@
 # ServiceDesk Pro
 
-A fullstack IT ticket system built as a **demonstration project** with
-**Next.js 16 (App Router)**, **TypeScript**, **Tailwind CSS 4**, **Prisma 6** and **SQLite**.
-It shows a security-first implementation of core ITIL practices: incident intake, priority from
-impact × urgency, team routing, service-hour deadlines, audit trail and role-based access.
+A fullstack IT ticket system built as a **demonstration project** with **Next.js 16 (App Router)**, **TypeScript**,
+**Tailwind CSS 4**, **Prisma 6** and **SQLite**. It shows a security-first implementation of core ITIL practices:
+incident intake, priority from impact and urgency, team routing, service-hour deadlines, an audit trail and role-based access.
 
-> Demonstration project, not a hosted product. See [docs/SECURITY.md](docs/SECURITY.md) for the
-> security log (threats, measures, test evidence, residual risks).
+> Demonstration project, not a hosted product. The security log with threats, measures, test evidence and
+> residual risks is in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Features
 
-- **Sign-in** with NextAuth (credentials, JWT sessions of 8 h). Login attempts are rate-limited per
-  account and per IP, timing is equalized for unknown accounts, roles are re-checked against the
-  database every 5 minutes.
-- **Roles** `ADMIN`, `AGENT`, `USER`. Users see only their own tickets; staff see all. One central rule,
-  `ticketScope()` in `lib/tickets.ts`, is used by the list, detail page, comments, dashboard and CSV export.
-- **Ticket intake** with mandatory category, impact and urgency. The **priority is calculated**
-  (ITIL matrix), never chosen freely.
-- **Routing**: every category belongs to exactly one team; new tickets are assigned automatically to the
-  team member with the fewest active tickets.
-- **Deadlines**: due date from priority in business hours (Mon–Fri 08:00–17:00 server time); overdue
-  tickets are flagged.
-- **Workflow**: validated status transitions, `resolvedAt` tracking, comments with access check.
-- **Traceability**: assignment history with mandatory reason (makes the re-routing rate measurable) and an
-  append-only audit log.
-- **Ticket list** with search, status filter, "assigned to me", pagination and **CSV export**
-  (second way to get your data out, protected against spreadsheet formula injection).
-- **Dashboard** with real, role-scoped numbers.
+- **Sign-in** (NextAuth credentials, JWT, 8 h absolute lifetime), optional **two-factor sign-in (TOTP)** with recovery codes,
+  login rate limiting, password change that ends all earlier sessions.
+- **Roles** `ADMIN`, `AGENT`, `USER`. Users see only their own tickets, staff see all. One central rule, `ticketScope()`,
+  is used by the list, detail, comments, dashboard and exports.
+- **Ticket intake** with mandatory category, impact and urgency. The **priority is calculated** (ITIL matrix), never chosen freely.
+  Sequential ticket numbers (T-0042).
+- **Routing**: each category belongs to one team; new tickets go to the team member with the fewest active tickets.
+- **Deadlines**: due date from priority in business hours (Mon-Fri 08:00-17:00, Europe/Zurich); overdue and due-soon views;
+  first response and resolution times; a breach is kept even if the due date moves later.
+- **Workflow**: validated status transitions, reopening when the requester answers a resolved ticket, optimistic locking
+  against lost updates, comments with access check.
+- **Traceability**: assignment history with reason category (makes the re-routing rate measurable) and an append-only audit log.
+- **Time tracking** per ticket (minutes, note, billable), staff only, with CSV export.
+- **Notifications** in the app (email goes through a log-only mailer; nothing is ever sent).
+- **Search, filters, sorting, pagination**, CSV export of tickets (the second way to get your data out), mobile layout.
+- **Backup, restore and a restore test** (`npm run backup`, `restore`, `backup:verify`), see [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Tech stack
 
@@ -35,8 +33,8 @@ impact × urgency, team routing, service-hour deadlines, audit trail and role-ba
 | Framework | Next.js 16 (App Router, `proxy.ts`) |
 | Language | TypeScript 5, React 19 |
 | Styling | Tailwind CSS 4 |
-| Database | Prisma 6 + SQLite |
-| Auth | NextAuth v4 (Credentials, JWT) |
+| Database | Prisma 6 + SQLite, migrations in `prisma/migrations` |
+| Auth | NextAuth v4 (credentials, JWT) + own TOTP (RFC 6238, no extra dependency) |
 | Validation | zod |
 | Tests | Vitest (real SQLite test database) |
 
@@ -47,71 +45,76 @@ Prerequisites: Node.js 20+ (22 recommended), npm 10+.
 ```bash
 npm ci
 cp .env.example .env     # then fill in the values, see below
-npx prisma db push       # create the SQLite schema
+npx prisma migrate deploy
 npx prisma db seed       # demo teams, categories, accounts, sample tickets
-npm run dev              # http://localhost:3000
+npm run dev              # http://127.0.0.1:3000 (listens on the local machine only)
 ```
 
-`.env` (never committed):
+`.env` (never committed). Only `NEXTAUTH_SECRET`, `NEXTAUTH_URL` and `DATABASE_URL` are required:
 
-```env
-DATABASE_URL="file:./dev.db"
-NEXTAUTH_URL="http://localhost:3000"
-NEXTAUTH_SECRET=""   # required; generate with: openssl rand -base64 32
-TRUST_PROXY=""      # set to 1 only behind your own reverse proxy (enables the per-IP login counter)
-```
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | e.g. `file:./dev.db` |
+| `NEXTAUTH_URL` | public URL; an `https://` URL also turns on secure cookies |
+| `NEXTAUTH_SECRET` | required; generate with `openssl rand -base64 32` |
+| `REQUIRE_2FA_STAFF` | `1` forces staff to set up two-factor sign-in |
+| `TRUST_PROXY` | number of your own reverse proxies in front of the app (enables the per-IP login counter); leave empty otherwise |
+| `MAIL_TRANSPORT` | only `log` exists (default) |
 
-The seeder creates three demo accounts (`admin@`, `agent@`, `user@example.com`). It **generates a random
-password and prints it once**; set `SEED_PASSWORD` to choose your own. It refuses to run with
-`NODE_ENV=production`.
+The seeder creates demo accounts (`admin@`, `agent@`, `user@example.com`, plus two team agents). It **generates a random password
+and prints it once**; set `SEED_PASSWORD` to choose your own (it is then not printed). It refuses `NODE_ENV=production`.
+All demo data is invented.
 
 ## Scripts
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Development server |
-| `npm run build` / `npm start` | Production build / run |
-| `npm run lint` | ESLint |
-| `npm test` | Vitest (creates a throw-away SQLite database, never touches your data) |
-| `npx prisma studio` | Browse the database |
+| `npm run dev` / `npm start` | Development / production server, both bound to `127.0.0.1` |
+| `npm run build` | Production build |
+| `npm run lint`, `npx tsc --noEmit` | Static checks |
+| `npm test` | Vitest (creates a throw-away SQLite database from the migrations, never touches your data) |
+| `npm run backup`, `restore`, `backup:verify` | Backup, restore, restore test (see docs/BACKUP.md) |
 
 ## Operations and handover
 
-**Production checklist**
+1. Set `NEXTAUTH_URL` (https) and a strong `NEXTAUTH_SECRET` in the environment, not in files. Serve over HTTPS only.
+2. Do not run the seeder in production. Create real accounts and remove all demo accounts.
+3. Apply migrations with `npx prisma migrate deploy` (never `db push` on real data).
+4. SQLite fits a single instance. For several instances use a server database and replace the in-memory login limiter.
+5. Run `npm audit` and `npm test` before each deployment.
+6. Behind a reverse proxy, bind the app to the proxy only and set `TRUST_PROXY` to the number of proxies.
+7. Back up regularly and test the restore (`npm run backup:verify`). Backups hold all data: protect them like the database.
+8. **Secret rotation:** changing `NEXTAUTH_SECRET` signs everyone out and makes stored two-factor secrets unreadable; users enrol again.
+9. **Existing databases created with `db push`:** run `npx prisma migrate resolve --applied 20261218000000_init` once, then use `migrate deploy`.
 
-1. Set `NEXTAUTH_URL` (https) and a strong `NEXTAUTH_SECRET` in the environment, not in files.
-2. Serve over HTTPS only. The session cookie is marked `Secure` only when `NEXTAUTH_URL` is an https URL; HSTS is sent by the app.
-3. Do not run the seeder; create real accounts. Remove all demo accounts.
-4. SQLite fits a single instance. For several instances, move to Postgres and replace the in-memory
-   login rate limiter (`lib/rate-limit.ts`) with a shared store.
-5. Run `npm audit` and `npm test` before every deployment.
+**Your data stays yours:** tickets and time entries export as CSV at any time (buttons on the ticket list, or
+`/api/tickets/export` and `/api/time/export`; same permissions as the list).
 
-**Backup** (the database is one file; stop the app or use SQLite's online backup):
+## What this project is not
 
-```bash
-sqlite3 prisma/dev.db ".backup 'backup-YYYY-MM-DD.db'"
-```
-
-**Restore**: stop the app, replace the database file with the backup, start the app.
-
-**Your data stays yours**: tickets can be exported at any time as CSV (button on the ticket list, or
-`GET /api/tickets/export`, same filters and permissions as the list).
-
-**Secret rotation**: changing `NEXTAUTH_SECRET` signs out every user. Do this if a leak is suspected.
+- Not a production system or a service you can subscribe to: no hosting, support or guarantees.
+- No multi-tenancy: all users share one set of tickets, separated only by role. Organisations are a plain label for reports.
+- No billing, invoices or sales pages. Time entries can be exported; invoicing belongs in a dedicated tool.
+- No knowledge base, asset inventory, remote access, chat or AI features. Established tools do these better, and each would widen the attack surface.
+- No email intake and no real email sending (a log-only mailer). A safe email intake needs signature checks and real accounts to test against.
+- No password reset by email; an administrator sets passwords.
 
 ## Project structure
 
 ```
-proxy.ts                  CSP with per-request nonce, sign-in gate
-app/                      Pages, server actions, API route for CSV export
-components/               Forms, badges (client components)
+proxy.ts                  CSP with per-request nonce, sign-in and admin gate
+app/(app)/                Signed-in pages and server actions (dashboard, tickets, notifications, account, admin)
+app/api/                  NextAuth, CSV exports
+components/               Forms, navigation, badges
 lib/
-  auth.ts, session.ts     Authentication, current-user helpers
-  tickets.ts              Access scope, validation schemas
-  sla.ts                  Priority matrix, business-hour deadlines, status workflow (pure logic)
-  assignment.ts, audit.ts Team routing, audit log
-  ticket-query.ts, csv.ts List filters, export
-prisma/                   Schema and seed
+  domain.ts, tickets.ts   Constants, access scope, validation schemas
+  sla.ts                  Priority matrix, business hours, status workflow (pure logic)
+  ticket-create.ts        One function that creates tickets (app and seed)
+  auth.ts, session.ts     Sign-in, current user
+  totp.ts, two-factor.ts  Two-factor sign-in
+  audit.ts, notify.ts     Audit log, notifications
+  backup.ts               Backup and restore
+prisma/                   Schema, migrations, seed
 tests/                    Vitest suites
-docs/SECURITY.md          Security log
+docs/                     SECURITY.md, BACKUP.md
 ```

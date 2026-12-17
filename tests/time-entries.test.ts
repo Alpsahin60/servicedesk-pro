@@ -85,6 +85,16 @@ describe("Export der Zeiten", () => {
     expect((await (await call("?month=kaputt' OR 1=1")).text()).split("\r\n").length).toBeGreaterThan(2);
   });
 
+  it("weist Anfragen von fremden Seiten ab und begrenzt Exporte pro Stunde", async () => {
+    loginAs(agentId, "AGENT");
+    const cross = await exportTime(new NextRequest("http://localhost/api/time/export", { headers: { "sec-fetch-site": "cross-site" } }));
+    expect(cross.status).toBe(403);
+    const other = await createUser("te-limit@example.test", "AGENT");
+    loginAs(other.id, "AGENT");
+    for (let i = 0; i < 10; i++) expect((await call("")).status).toBe(200);
+    expect((await call("")).status).toBe(429);
+  });
+
   it("die Ticketliste zeigt Zeiten nur Mitarbeitern", async () => {
     loginAs(agentId, "AGENT");
     const staff = await (await exportTickets(new NextRequest("http://localhost/api/tickets/export?q=Zeit"))).text();

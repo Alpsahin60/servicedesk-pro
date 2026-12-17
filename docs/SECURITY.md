@@ -1,42 +1,57 @@
 # Security log
 
-Scope: the ServiceDesk Pro web application in this repository. Status of the checks below is
-reproducible with `npm audit`, `npm run lint`, `npx tsc --noEmit`, `npm test` and `npm run build`.
+Scope: the ServiceDesk Pro web application in this repository (a demonstration project).
+Everything marked **Test** can be reproduced with `npm test`; **Manual** means it was checked by hand
+(on a production build) and is not covered by an automated test. Nothing is listed as fulfilled without one of the two.
 
-## 1. Threats, measures and evidence
+Reproduce the baseline: `npm audit`, `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build`.
+
+## 1. Threats, measures, evidence
 
 | # | Threat (OWASP) | Measure | Evidence |
 | - | --- | --- | --- |
-| 1 | **Broken access control** (A01): a user reads or changes another user's ticket via URL, comment, list, search or export | One access rule `ticketScope()` applied before every ticket query; foreign tickets look exactly like missing ones; staff-only actions re-checked on the server | `tests/ticket-access.test.ts`, `tests/actions.test.ts` (comments, updates), `tests/ticket-query.test.ts` (search cannot leak), `tests/security.test.ts` (export scope) |
-| 2 | Privilege escalation via forms | Role, creator, priority, due date and team are never read from the form; assignee must be staff | `tests/actions.test.ts` ("nimmt die Priorität nie aus dem Formular", creator from session) |
-| 3 | **Brute force / credential stuffing** (A07) | 5 failures per 15 min per account, then block; per-IP counter (20) only behind a trusted proxy (`TRUST_PROXY=1`), because `X-Forwarded-For` is client-controlled and one shared counter would let a stranger lock everyone out; equal response time for unknown accounts | `tests/auth.test.ts` (incl. "no global counter") |
-| 4 | User enumeration | Same error and timing for unknown account and wrong password; no demo accounts shown on the login page | `tests/auth.test.ts` |
-| 5 | Stale or stolen sessions | JWT lifetime 8 h; **account and role are read from the database on every request** (deleted or demoted users lose access at once); a password change invalidates all earlier sessions; sign-in gate in `proxy.ts` rejects forged or missing tokens | `tests/session.test.ts`, `tests/accounts.test.ts`, `tests/security.test.ts` (forged token, garbage cookie) |
-| 6 | **Injection** (A03) | Prisma parameterized queries only; zod validation with length limits on every input; list query parameters sanitized | `tests/actions.test.ts`, `tests/ticket-query.test.ts`, `tests/auth.test.ts` (operator injection in login) |
-| 7 | **XSS** | React escaping, no `dangerouslySetInnerHTML`; CSP with per-request nonce, `strict-dynamic`, no `unsafe-inline`/`unsafe-eval` in production | `tests/security.test.ts` (CSP), verified in a browser against a production build: login, dashboard and ticket creation run without CSP violations |
-| 8 | Clickjacking, MIME sniffing, referrer leakage | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP, HSTS, no `X-Powered-By` | `next.config.ts`, `proxy.ts` (checked with `curl -I`) |
-| 9 | **CSV/formula injection** in the export | Cells starting with `= + - @` TAB CR are prefixed with `'` | `tests/security.test.ts` |
-| 10 | Sensitive data exposure (A02) | Password hashes are never selected into page or list queries; bcrypt for storage; no secrets in the repository; `.env*` ignored; pre-push hook scans for key patterns | `tests/ticket-access.test.ts` (no hash in page), `tests/ticket-query.test.ts` |
-| 11 | Abuse / spam | Per-user hourly limits for tickets (20) and comments (60); export capped at 5000 rows | `tests/actions.test.ts` |
-| 12 | Vulnerable components (A06) | All dependencies updated; `npm audit` reports 0 vulnerabilities | `npm audit` |
-| 13 | Tampering without trace, missing monitoring (A09) | Append-only audit log: sign-in success/failure/lockout, ticket create/status/priority/assignment (with reason)/comment/export, user create/role change, password change, denied admin access. Failures are logged only for existing accounts and never with typed values (people paste passwords into the email field); no passwords or tokens are ever logged | `tests/actions.test.ts`, `tests/auth.test.ts`, `tests/accounts.test.ts` |
-| 14 | Insecure defaults (A05) | Seeder uses a random password and refuses to run in production; Postgres compose file binds to localhost and needs a password from the environment | `prisma/seed.ts`, `docker-compose.yml` |
-| 15 | Unhandled errors leaking as HTTP 500 | Server actions return typed states (`unauthorized`, `forbidden`, `invalid`, `not_found`, `rate_limited`) instead of throwing | `tests/session.test.ts` (source rule), `tests/actions.test.ts` |
-| 16 | Password hash exposure | Users are always loaded with `select` (`lib/selects.ts`); a test fails if a relation is loaded whole | `tests/session.test.ts` |
-| 17 | CSRF | Server Actions use Next.js origin checks; NextAuth CSRF token on sign-in; export is read-only | framework behaviour |
+| 1 | Broken access control (A01) | One rule, `ticketScope()`, applied before every ticket query (list, detail, comments, dashboard, exports). Positive role list: an unknown role sees nothing. Foreign and missing tickets give the same real 404. | Test: `ticket-access`, `actions`, `ticket-query`, `security` (export scope), `hardening` (unknown role) |
+| 2 | Privilege escalation through forms | Creator, priority, due date, team and number are never read from the form. Only staff change status, impact, urgency and assignee. A requester cannot set company-wide impact. | Test: `actions` |
+| 3 | Brute force, credential stuffing (A07) | 5 failures per account in 15 minutes, then a block. A per-IP counter (20) exists only when `TRUST_PROXY` names the number of own reverse proxies; the IP is then read from the right of `X-Forwarded-For`. Without it no IP counter exists, so a spoofed header can neither evade nor trigger a block. | Test: `auth`, `hardening` (spoofed header both ways), `review-fixes` (limiter under flooding) |
+| 4 | User enumeration | Same error for unknown account and wrong password; unknown accounts are checked against a dummy hash of the same cost (12). Unknown accounts are not written to the audit log. | Test: same answer. **Not measured:** equal response time is by design only. |
+| 5 | Stale or stolen sessions | JWT lifetime 8 h counted from an immutable `loginAt` (not refreshed by NextAuth). Account and role are read from the database on every request, so a deleted or demoted user loses access at once. A password change ends every session started before it. | Test: `session`, `accounts`, `hardening` (callbacks), `security` (proxy gate with forged and garbage tokens) |
+| 6 | Second factor | TOTP (RFC 6238) for sign-in. Secret stored AES-256-GCM encrypted; recovery codes stored only as hashes; a time step or recovery code works once (atomic); wrong codes count towards the lockout; `REQUIRE_2FA_STAFF=1` forces staff to enrol and forbids turning it off. | Test: `totp` (official RFC vectors), `two-factor` |
+| 7 | Injection (A03) | Prisma parameterized queries; zod validation with length limits on every form field and on ids coming from the client (objects, numbers, filters are rejected); list query parameters sanitized. The only raw SQL is `VACUUM INTO` / `PRAGMA` in `lib/backup.ts` with a bound parameter. | Test: `actions`, `hardening` (ids), `session` (source rules), `backup` |
+| 8 | XSS | React escaping, no `dangerouslySetInnerHTML`; CSP with a per-request nonce and `strict-dynamic`, no `unsafe-inline` or `unsafe-eval` in production; no inline styles. | Test: `security` (CSP), `session` (source rule). **Manual:** login, dashboard, ticket creation and the 404 page run without console errors on a production build. |
+| 9 | Clickjacking, sniffing, referrer leakage | `frame-ancestors 'none'`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, HSTS, no `X-Powered-By`. | Test: `hardening` (config) |
+| 10 | CSV / formula injection | Cells starting with `= + - @` TAB CR are prefixed with `'`. | Test: `security`, `time-entries` |
+| 11 | Sensitive data exposure (A02) | Password hashes are never selected into pages (`select` everywhere, shared `publicUserSelect`); bcrypt cost 12; TOTP secrets encrypted; no secrets in the repository. | Test: `session` (rule that forbids loading whole users), `hardening` (admin page without hash), `ticket-access` |
+| 12 | Abuse and resource use | Hourly limits per user: 20 tickets, 60 comments, 10 exports (tickets and time each). Exports are capped (5000 / 10000 rows) and flag truncation. Cross-site requests to exports are refused. | Test: `actions` (tickets), `hardening` (comments, cross-site), `review-fixes` (ticket exports), `time-entries` (time exports, cross-site). **Manual:** the truncation header. |
+| 13 | Vulnerable components (A06) | Dependencies updated; unused packages removed. | `npm audit`: 0 vulnerabilities when this was written |
+| 14 | Logging and monitoring (A09) | Append-only audit log: sign-in success, failure, lockout, wrong code; ticket creation, status, priority, impact/urgency, assignment (with reason and category), comments, reopening, time booking; exports; user creation and role change; password and 2FA changes; denied admin access (throttled). Never logged: typed values, passwords, tokens. | Test: `auth`, `actions`, `accounts`, `two-factor`, `review-fixes` |
+| 15 | Insecure defaults (A05) | Seeder uses a random password, never prints a chosen one, refuses production. Development servers listen on `127.0.0.1` only. No unused services (the Postgres compose file was removed). | Test: `hardening` (seed). Server binding: package scripts. |
+| 16 | CSRF | Server Actions: Next.js origin check (framework). Sign-in: NextAuth CSRF token. Exports: `sec-fetch-site: cross-site` refused. | Test: `hardening` and `time-entries` (cross-site exports). **Manual (independent review):** a foreign origin on actions is rejected. |
+| 17 | Unhandled errors becoming HTTP 500 | Actions return typed states (`unauthorized`, `forbidden`, `invalid`, `not_found`, `rate_limited`, `conflict`) and never throw for expected cases. | Test: `session` (source rule), `actions`, `hardening` |
+| 18 | Lost updates | Optimistic locking on ticket changes; a conflict never overwrites. | Test: `actions` |
+| 19 | Data loss and recovery | Consistent backup (`VACUUM INTO`), verified restore into a temporary database with row-count comparison, retention of 14. | Test: `backup`. See `docs/BACKUP.md`. |
 
 ## 2. Residual risks and limits
 
-- **Rate limiter is in memory**: per instance and reset on restart. Multiple instances need a shared store. A per-account lockout can be used to lock a known account out for 15 minutes (denial of service); the audit log shows it.
-- **Public demo database in history**: the first commit (`03b3509`) contains `prisma/dev.db` with three demo accounts (bcrypt hashes of the former public demo password), three tickets and three categories. The file was untracked later, but history is public. Removing it would need a history rewrite and force-push, which was decided against. Risk is low (demo data only); do not reuse that password anywhere.
-- **Secure cookies need HTTPS**: the session cookie is only marked `Secure` when `NEXTAUTH_URL` is an https URL. Production must use HTTPS.
-- **No multi-factor authentication** and no self-service password reset.
-- **Business hours use server time**; public holidays are not considered.
-- **`style-src` uses the nonce**; browsers that ignore nonces for styles are not supported.
-- **Audit log is append-only by convention** (no update/delete code), not by database enforcement.
-- **SQLite** has no row-level security; isolation relies on the application layer shown above.
-- Findings from a manual penetration test are tracked in the project notes, not here.
+- **Public demo database in Git history.** The first commit (`03b3509`) contains `prisma/dev.db` with three demo accounts (bcrypt hashes of the former public demo password), three tickets and three categories. It was untracked later but history is public. Removing it needs a history rewrite and force push, which was decided against. Risk is low (demo data); never reuse that password anywhere.
+- **Account lockout can be abused.** Five wrong passwords lock a known account for 15 minutes; an attacker can repeat that. The audit log shows it. A progressive delay would be better.
+- **Rate limiter is in memory:** per instance, reset on restart. Under a flood it evicts the entries with the fewest failures first, so locked accounts survive, but an attacker who first builds thousands of near-locked entries could still push one out. A shared store is needed for several instances.
+- **No password reset.** An administrator can create users but there is no reset flow or email. A forgotten password needs an administrator to act in the database.
+- **2FA key dependency.** TOTP secrets are encrypted with a key derived from `NEXTAUTH_SECRET`. Rotating that secret signs everyone out *and* makes stored TOTP secrets unreadable: users must enrol again.
+- **Setup key is shown as text** (no QR code, to avoid another dependency).
+- **Business hours** use Europe/Zurich with Monday to Friday 08:00 to 17:00; public holidays are not considered.
+- **Audit log is append-only by convention** (the code never updates or deletes it), not enforced by the database.
+- **SQLite** has no row-level security and no `CHECK` constraints on status, priority or role; the application layer enforces them.
+- **Backups are not encrypted.** Treat them like the database.
+- **HTTPS is required in production.** The session cookie is `Secure` only when `NEXTAUTH_URL` is an https URL.
+- **Test coverage gaps:** there are no component or browser end-to-end tests, only logic tests plus manual browser checks on a production build. Tests share one database and run one file after another; they are not shuffled.
+- **Not applicable by design:** tenants, billing, sales pages.
 
-## 3. Reporting
+## 3. Development safeguards (not part of the repository)
 
-Report suspected vulnerabilities privately to the repository owner. Do not open public issues for them.
+A local `pre-push` hook of the developer blocks pushes without explicit approval and scans for key patterns. It is not versioned, so a fresh clone does not have it.
+
+## 4. Reporting a vulnerability
+
+Please report suspected vulnerabilities privately, through GitHub's private vulnerability reporting for this repository
+(Security tab, "Report a vulnerability") if it is available, otherwise by contacting the owner through the GitHub profile.
+Do not open a public issue.
