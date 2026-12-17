@@ -1,7 +1,9 @@
 import { requireUser } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { audit as writeAudit } from "@/lib/audit";
 import Link from "next/link";
+import { publicUserSelect } from "@/lib/selects";
 import { Shield, ArrowLeft, Users, Tag, ScrollText } from "lucide-react";
 import { CreateUserForm, UserRoleForm } from "@/components/AdminForms";
 
@@ -9,13 +11,14 @@ export default async function AdminDashboard() {
   const user = await requireUser();
 
   if (user.role !== "ADMIN") {
+    await writeAudit(prisma, user.id, "access.denied", "admin", "page");
     redirect("/");
   }
 
   // Nie den Passwort-Hash laden: nur die Felder, die angezeigt werden.
   const users = await prisma.user.findMany({
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, email: true, role: true, teamId: true, createdAt: true },
+    select: { ...publicUserSelect, teamId: true, createdAt: true },
   });
   const teams = await prisma.team.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const categories = await prisma.category.findMany({

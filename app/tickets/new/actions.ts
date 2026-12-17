@@ -2,14 +2,15 @@
 
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
-import { requireUserForAction } from "@/lib/session"
+import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { pickAssignee } from "@/lib/assignment"
 import { computePriority, dueAtFor } from "@/lib/sla"
-import { MAX_TICKETS_PER_HOUR, createTicketSchema, fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { MAX_TICKETS_PER_HOUR, RATE_LIMITED, UNAUTHORIZED, createTicketSchema, fieldErrorsOf, type FormState } from "@/lib/tickets"
 
 export async function createTicket(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUserForAction()
+  const user = await getCurrentUser()
+  if (!user) return UNAUTHORIZED
 
   const parsed = createTicketSchema.safeParse({
     title: formData.get("title"),
@@ -27,7 +28,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     where: { creatorId: user.id, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
   })
   if (recent >= MAX_TICKETS_PER_HOUR) {
-    return { error: "Too many tickets created recently. Please try again later." }
+    return RATE_LIMITED("tickets")
   }
 
   // Nur existierende Kategorien zulassen; sie bestimmt das zuständige Team.
@@ -35,7 +36,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     where: { id: categoryId },
     select: { id: true, teamId: true },
   })
-  if (!category) return { error: "Unknown category.", fieldErrors: { categoryId: ["Unknown category"] } }
+  if (!category) return { error: "Unknown category.", code: "invalid", fieldErrors: { categoryId: ["Unknown category"] } }
 
   const priority = computePriority(impact, urgency)
   const now = new Date()

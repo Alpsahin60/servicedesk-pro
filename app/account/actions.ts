@@ -3,11 +3,11 @@
 import bcrypt from "bcryptjs"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
-import { requireUserForAction } from "@/lib/session"
+import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { hashPassword, newPasswordSchema } from "@/lib/password"
 import { isBlocked, recordFailure, resetFailures } from "@/lib/rate-limit"
-import { fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { RATE_LIMITED, UNAUTHORIZED, fieldErrorsOf, type FormState } from "@/lib/tickets"
 
 const schema = z
   .object({
@@ -19,7 +19,8 @@ const schema = z
   .refine((v) => v.newPassword !== v.currentPassword, { path: ["newPassword"], message: "Must differ from the current password" })
 
 export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUserForAction()
+  const user = await getCurrentUser()
+  if (!user) return UNAUTHORIZED
 
   const parsed = schema.safeParse({
     currentPassword: formData.get("currentPassword"),
@@ -30,13 +31,13 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
 
   // Das bisherige Passwort darf nicht unbegrenzt erraten werden (z. B. mit gestohlener Session).
   const key = `pwchange:${user.id}`
-  if (isBlocked(key)) return { error: "Too many failed attempts. Please try again later." }
+  if (isBlocked(key)) return { ...RATE_LIMITED("failed attempts"), error: "Too many failed attempts. Please try again later." }
 
   const record = await prisma.user.findUnique({ where: { id: user.id }, select: { password: true } })
   const valid = record?.password ? await bcrypt.compare(parsed.data.currentPassword, record.password) : false
   if (!valid) {
     recordFailure(key)
-    return { error: "The current password is wrong.", fieldErrors: { currentPassword: ["Wrong password"] } }
+    return { error: "The current password is wrong.", code: "invalid", fieldErrors: { currentPassword: ["Wrong password"] } }
   }
   resetFailures(key)
 

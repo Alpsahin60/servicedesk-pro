@@ -4,9 +4,13 @@ import { revalidatePath } from "next/cache"
 import { prisma } from "@/lib/prisma"
 import { audit } from "@/lib/audit"
 import { canTransition, computePriority, dueAtFor, type Level } from "@/lib/sla"
-import { isStaff, requireUserForAction } from "@/lib/session"
+import { getCurrentUser, isStaff } from "@/lib/session"
 import {
+  FORBIDDEN,
   MAX_COMMENTS_PER_HOUR,
+  NOT_FOUND,
+  RATE_LIMITED,
+  UNAUTHORIZED,
   commentSchema,
   fieldErrorsOf,
   ticketScope,
@@ -15,19 +19,20 @@ import {
 } from "@/lib/tickets"
 
 export async function addComment(ticketId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUserForAction()
+  const user = await getCurrentUser()
+  if (!user) return UNAUTHORIZED
 
   const parsed = commentSchema.safeParse({ content: formData.get("content") })
   if (!parsed.success) return fieldErrorsOf(parsed.error)
 
   // Zugriff prüfen: Kommentieren darf nur, wer das Ticket auch sehen darf.
   const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, ...ticketScope(user) }, select: { id: true } })
-  if (!ticket) return { error: "Ticket not found." }
+  if (!ticket) return NOT_FOUND
 
   const recent = await prisma.comment.count({
     where: { authorId: user.id, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
   })
-  if (recent >= MAX_COMMENTS_PER_HOUR) return { error: "Too many comments recently. Please try again later." }
+  if (recent >= MAX_COMMENTS_PER_HOUR) return RATE_LIMITED("comments")
 
   await prisma.$transaction(async (tx) => {
     const comment = await tx.comment.create({
@@ -41,9 +46,10 @@ export async function addComment(ticketId: string, _prev: FormState, formData: F
 }
 
 export async function updateTicket(ticketId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUserForAction()
+  const user = await getCurrentUser()
+  if (!user) return UNAUTHORIZED
   // Status, Auswirkung, Dringlichkeit und Zuweisung ändern nur AGENT und ADMIN.
-  if (!isStaff(user)) return { error: "You are not allowed to change this ticket." }
+  if (!isStaff(user)) return FORBIDDEN
 
   const parsed = updateTicketSchema.safeParse({
     status: formData.get("status"),
@@ -59,16 +65,16 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
     where: { id: ticketId },
     select: { id: true, status: true, impact: true, urgency: true, priority: true, assigneeId: true, createdAt: true, resolvedAt: true },
   })
-  if (!ticket) return { error: "Ticket not found." }
+  if (!ticket) return NOT_FOUND
 
   if (!canTransition(ticket.status, input.status)) {
-    return { error: `Status cannot change from ${ticket.status} to ${input.status}.`, fieldErrors: { status: ["Transition not allowed"] } }
+    return { error: `Status cannot change from ${ticket.status} to ${input.status}.`, code: "invalid", fieldErrors: { status: ["Transition not allowed"] } }
   }
 
   const newAssigneeId = input.assigneeId || null
   const assigneeChanged = newAssigneeId !== ticket.assigneeId
   if (assigneeChanged && input.reason.length < 3) {
-    return { error: "Please give a reason for the new assignment.", fieldErrors: { reason: ["A reason is required when the assignee changes"] } }
+    return { error: "Please give a reason for the new assignment.", code: "invalid", fieldErrors: { reason: ["A reason is required when the assignee changes"] } }
   }
   if (newAssigneeId) {
     // Nur Mitarbeiter (AGENT/ADMIN) dürfen Tickets bearbeiten.
@@ -76,7 +82,7 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
       where: { id: newAssigneeId, role: { in: ["AGENT", "ADMIN"] } },
       select: { id: true },
     })
-    if (!assignee) return { error: "Invalid assignee.", fieldErrors: { assigneeId: ["Invalid assignee"] } }
+    if (!assignee) return { error: "Invalid assignee.", code: "invalid", fieldErrors: { assigneeId: ["Invalid assignee"] } }
   }
 
   const priority = computePriority(input.impact as Level, input.urgency as Level)

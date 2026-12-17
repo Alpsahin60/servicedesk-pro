@@ -4,7 +4,8 @@ import { PrismaAdapter } from "@next-auth/prisma-adapter"
 import { z } from "zod"
 import bcrypt from "bcryptjs"
 import { prisma } from "./prisma"
-import { isBlocked, recordFailure, resetFailures } from "./rate-limit"
+import { audit } from "./audit"
+import { LOGIN_MAX_FAILURES, LOGIN_MAX_FAILURES_PER_IP, isBlocked, recordFailure, resetFailures } from "./rate-limit"
 
 const SESSION_MAX_AGE_S = 8 * 60 * 60 // 8 Stunden
 const ROLE_RECHECK_MS = 5 * 60 * 1000 // Rolle höchstens alle 5 Minuten neu aus der DB laden
@@ -19,14 +20,17 @@ const credentialsSchema = z.object({
 let dummyHash: string | undefined
 const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("dummy-password-for-timing", 10))
 
-export async function authorizeCredentials(raw: unknown, clientIp = "unknown") {
+export async function authorizeCredentials(raw: unknown, clientIp?: string) {
   const parsed = credentialsSchema.safeParse(raw)
   if (!parsed.success) return null
 
   const { email, password } = parsed.data
-  // Zwei Zähler: pro Konto (gegen Raten eines Passworts) und pro IP (gegen Durchprobieren vieler Konten).
-  const keys = [`login:email:${email}`, `login:ip:${clientIp}`]
-  if (keys.some((key) => isBlocked(key))) {
+  // Zähler pro Konto (gegen Raten eines Passworts) und, nur mit vertrauenswürdiger IP, pro Adresse
+  // (gegen Durchprobieren vieler Konten). Ohne verlässliche IP gäbe es sonst einen gemeinsamen Zähler
+  // für alle Besucher, und ein Fremder könnte mit fünf Fehlversuchen alle aussperren.
+  const emailKey = `login:email:${email}`
+  const ipKey = clientIp ? `login:ip:${clientIp}` : null
+  if (isBlocked(emailKey) || (ipKey && isBlocked(ipKey, Date.now(), LOGIN_MAX_FAILURES_PER_IP))) {
     throw new Error("TooManyAttempts")
   }
 
@@ -34,11 +38,20 @@ export async function authorizeCredentials(raw: unknown, clientIp = "unknown") {
   const isCorrectPassword = await bcrypt.compare(password, user?.password ?? getDummyHash())
 
   if (!user || !isCorrectPassword) {
-    keys.forEach((key) => recordFailure(key))
+    const failures = recordFailure(emailKey)
+    if (ipKey) recordFailure(ipKey)
+    // Protokoll nur für existierende Konten (begrenzt das Wachstum) und nie mit eingegebenen Werten:
+    // in das E-Mail-Feld wird manchmal versehentlich ein Passwort getippt.
+    if (user) {
+      await audit(prisma, user.id, "auth.login_failed", "user", user.id)
+      if (failures === LOGIN_MAX_FAILURES) await audit(prisma, user.id, "auth.locked", "user", user.id)
+    }
     return null
   }
 
-  keys.forEach(resetFailures)
+  resetFailures(emailKey)
+  if (ipKey) resetFailures(ipKey)
+  await audit(prisma, user.id, "auth.login_success", "user", user.id)
   return { id: user.id, name: user.name, email: user.email, image: user.image, role: user.role }
 }
 
@@ -56,9 +69,13 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials, req) {
-        const forwarded = req?.headers?.["x-forwarded-for"]
-        const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim()
-        return authorizeCredentials(credentials, ip || "unknown")
+        // x-forwarded-for ist vom Client fälschbar und nur hinter einem eigenen Reverse-Proxy glaubwürdig.
+        let ip: string | undefined
+        if (process.env.TRUST_PROXY === "1") {
+          const forwarded = req?.headers?.["x-forwarded-for"]
+          ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() || undefined
+        }
+        return authorizeCredentials(credentials, ip)
       },
     }),
   ],

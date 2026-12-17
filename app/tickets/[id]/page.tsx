@@ -7,6 +7,7 @@ import { CommentForm } from "@/components/CommentForm";
 import { TicketControls } from "@/components/TicketControls";
 import { isStaff } from "@/lib/session";
 import { ticketScope } from "@/lib/tickets";
+import { publicUserSelect } from "@/lib/selects";
 import { isOverdue } from "@/lib/sla";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,12 +22,12 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
     where: { id, ...ticketScope(user) },
     include: {
       // Nur Anzeigefelder laden, nie den Passwort-Hash der Benutzer.
-      creator: { select: { name: true, email: true } },
-      assignee: { select: { name: true, email: true } },
+      creator: { select: publicUserSelect },
+      assignee: { select: publicUserSelect },
       category: true,
       team: { select: { name: true } },
       comments: {
-        include: { author: { select: { name: true, email: true } } },
+        include: { author: { select: publicUserSelect } },
         orderBy: { createdAt: 'asc' }
       }
     }
@@ -45,7 +46,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
         where: { entity: "ticket", entityId: ticket.id },
         orderBy: { createdAt: "desc" },
         take: 50,
-        select: { id: true, action: true, details: true, createdAt: true, actor: { select: { name: true, email: true } } },
+        select: { id: true, action: true, details: true, createdAt: true, actor: { select: publicUserSelect } },
       })
     : [];
   const assignments = isStaff(user) && ticket
@@ -53,7 +54,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
         where: { ticketId: ticket.id },
         orderBy: { createdAt: "desc" },
         take: 20,
-        select: { id: true, reason: true, automatic: true, createdAt: true, actor: { select: { name: true, email: true } } },
+        select: { id: true, reason: true, automatic: true, createdAt: true, actor: { select: publicUserSelect } },
       })
     : [];
 

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import type { CurrentUser } from "@/lib/session"
 import { STATUSES, PRIORITIES, ticketScope } from "@/lib/tickets"
+import { publicUserSelect } from "@/lib/selects"
 
 export const PAGE_SIZE = 15
 
@@ -60,8 +61,8 @@ export async function listTickets(user: CurrentUser, query: TicketQuery) {
       createdAt: true,
       dueAt: true,
       category: { select: { name: true } },
-      creator: { select: { name: true, email: true } },
-      assignee: { select: { name: true, email: true } },
+      creator: { select: publicUserSelect },
+      assignee: { select: publicUserSelect },
     },
   })
 

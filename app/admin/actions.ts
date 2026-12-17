@@ -3,17 +3,24 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
-import { requireUserForAction } from "@/lib/session"
+import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { hashPassword, newPasswordSchema } from "@/lib/password"
-import { fieldErrorsOf, type FormState } from "@/lib/tickets"
+import { FORBIDDEN, UNAUTHORIZED, fieldErrorsOf, type FormState } from "@/lib/tickets"
 
 const ROLES = ["ADMIN", "AGENT", "USER"] as const
 
-async function requireAdmin() {
-  const user = await requireUserForAction()
-  if (user.role !== "ADMIN") throw new Error("Forbidden")
-  return user
+type AdminCheck = { admin: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>; denied?: undefined } | { admin?: undefined; denied: FormState }
+
+/** Prüft Anmeldung und Rolle frisch aus der DB; verweigerte Zugriffe landen im Prüfprotokoll. */
+async function checkAdmin(action: string): Promise<AdminCheck> {
+  const user = await getCurrentUser()
+  if (!user) return { denied: UNAUTHORIZED }
+  if (user.role !== "ADMIN") {
+    await audit(prisma, user.id, "access.denied", "admin", action)
+    return { denied: FORBIDDEN }
+  }
+  return { admin: user }
 }
 
 const createUserSchema = z.object({
@@ -25,7 +32,9 @@ const createUserSchema = z.object({
 })
 
 export async function createUser(_prev: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireAdmin()
+  const check = await checkAdmin("createUser")
+  if (!check.admin) return check.denied
+  const admin = check.admin
 
   const parsed = createUserSchema.safeParse({
     name: formData.get("name"),
@@ -60,14 +69,16 @@ export async function createUser(_prev: FormState, formData: FormData): Promise<
 const updateUserSchema = z.object({ role: z.enum(ROLES), teamId: z.string().trim().max(64) })
 
 export async function updateUser(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireAdmin()
+  const check = await checkAdmin("updateUser")
+  if (!check.admin) return check.denied
+  const admin = check.admin
 
   const parsed = updateUserSchema.safeParse({ role: formData.get("role"), teamId: formData.get("teamId") ?? "" })
   if (!parsed.success) return fieldErrorsOf(parsed.error)
   const { role, teamId } = parsed.data
 
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } })
-  if (!target) return { error: "User not found." }
+  if (!target) return { error: "User not found.", code: "not_found" }
 
   if (target.role === "ADMIN" && role !== "ADMIN") {
     // Verhindert, dass sich das System selbst aussperrt (kein Admin mehr übrig).

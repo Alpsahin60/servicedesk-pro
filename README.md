@@ -58,6 +58,7 @@ npm run dev              # http://localhost:3000
 DATABASE_URL="file:./dev.db"
 NEXTAUTH_URL="http://localhost:3000"
 NEXTAUTH_SECRET=""   # required; generate with: openssl rand -base64 32
+TRUST_PROXY=""      # set to 1 only behind your own reverse proxy (enables the per-IP login counter)
 ```
 
 The seeder creates three demo accounts (`admin@`, `agent@`, `user@example.com`). It **generates a random
@@ -79,7 +80,7 @@ password and prints it once**; set `SEED_PASSWORD` to choose your own. It refuse
 **Production checklist**
 
 1. Set `NEXTAUTH_URL` (https) and a strong `NEXTAUTH_SECRET` in the environment, not in files.
-2. Serve over HTTPS only (HSTS and secure cookies are enabled automatically with an https `NEXTAUTH_URL`).
+2. Serve over HTTPS only. The session cookie is marked `Secure` only when `NEXTAUTH_URL` is an https URL; HSTS is sent by the app.
 3. Do not run the seeder; create real accounts. Remove all demo accounts.
 4. SQLite fits a single instance. For several instances, move to Postgres and replace the in-memory
    login rate limiter (`lib/rate-limit.ts`) with a shared store.

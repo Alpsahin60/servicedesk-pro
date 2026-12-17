@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+
+// bcrypt mit Kostenfaktor 12 ist absichtlich langsam.
+vi.setConfig({ testTimeout: 60_000 });
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
@@ -25,7 +28,7 @@ describe("changePassword", () => {
 
   it("verlangt Anmeldung", async () => {
     logout();
-    await expect(changePassword({}, f())).rejects.toThrow("Unauthorized");
+    expect(await changePassword({}, f())).toMatchObject({ code: "unauthorized" });
   });
 
   it("lehnt zu kurze, nicht übereinstimmende und unveränderte Passwörter ab", async () => {
@@ -39,7 +42,7 @@ describe("changePassword", () => {
     const victim = await prisma.user.create({ data: { email: "acc-victim@example.test", role: "USER", password: bcrypt.hashSync(oldPw, 4) } });
     loginAs(victim.id, "USER");
     for (let i = 0; i < 5; i++) {
-      expect((await changePassword({}, f({ currentPassword: "falsch-falsch-falsch" }))).error).toBe("The current password is wrong.");
+      expect((await changePassword({}, f({ currentPassword: `wrong-${randomUUID()}` }))).error).toBe("The current password is wrong.");
     }
     expect((await changePassword({}, f())).error).toMatch(/Too many failed attempts/); // auch das richtige Passwort ist jetzt gesperrt
   });
@@ -71,12 +74,13 @@ describe("Admin-Benutzerverwaltung", () => {
 
   it("ist nur für ADMIN erlaubt", async () => {
     loginAs(agentId, "AGENT");
-    await expect(adminCreateUser({}, newUser())).rejects.toThrow("Forbidden");
+    expect(await adminCreateUser({}, newUser())).toMatchObject({ code: "forbidden" });
     loginAs(userId, "USER");
-    await expect(updateUser(agentId, {}, form({ role: "ADMIN", teamId: "" }))).rejects.toThrow("Forbidden");
+    expect(await updateUser(agentId, {}, form({ role: "ADMIN", teamId: "" }))).toMatchObject({ code: "forbidden" });
+    expect(await prisma.auditLog.count({ where: { action: "access.denied", entity: "admin", actorId: userId } })).toBe(1);
     expect((await prisma.user.findUnique({ where: { id: agentId } }))?.role).toBe("AGENT");
     logout();
-    await expect(adminCreateUser({}, newUser())).rejects.toThrow("Unauthorized");
+    expect(await adminCreateUser({}, newUser())).toMatchObject({ code: "unauthorized" });
   });
 
   it("legt Benutzer mit gehashtem Passwort an und lehnt Duplikate und schwache Passwörter ab", async () => {

@@ -31,7 +31,7 @@ describe("createTicket", () => {
 
   it("lehnt Aufrufe ohne Session ab", async () => {
     logout();
-    await expect(createTicket({}, f())).rejects.toThrow("Unauthorized");
+    expect(await createTicket({}, f())).toMatchObject({ code: "unauthorized" });
   });
 
   it("setzt Ersteller aus der Session und berechnet Priorität, Frist, Team und Zuweisung", async () => {
@@ -84,7 +84,7 @@ describe("createTicket", () => {
       data: Array.from({ length: 20 }, (_, i) => ({ title: `Spam ${i}`, description: "x", creatorId: spammer.id })),
     });
     loginAs(spammer.id, "USER");
-    expect((await createTicket({}, f())).error).toMatch(/Too many tickets/);
+    expect(await createTicket({}, f())).toMatchObject({ code: "rate_limited" });
   });
 });
 
@@ -99,7 +99,7 @@ describe("addComment", () => {
   it("verbietet einem fremden USER das Kommentieren (OWASP A01)", async () => {
     loginAs(bobId, "USER");
     const before = await prisma.comment.count({ where: { ticketId } });
-    expect((await addComment(ticketId, {}, form({ content: "Ich mische mit" }))).error).toBe("Ticket not found.");
+    expect(await addComment(ticketId, {}, form({ content: "Ich mische mit" }))).toMatchObject({ code: "not_found" });
     expect(await prisma.comment.count({ where: { ticketId } })).toBe(before);
   });
 
@@ -116,7 +116,7 @@ describe("addComment", () => {
 
   it("lehnt Aufrufe ohne Session ab", async () => {
     logout();
-    await expect(addComment(ticketId, {}, form({ content: "hi" }))).rejects.toThrow("Unauthorized");
+    expect(await addComment(ticketId, {}, form({ content: "hi" }))).toMatchObject({ code: "unauthorized" });
   });
 });
 
@@ -127,7 +127,7 @@ describe("updateTicket", () => {
 
   it("verbietet USER jede Änderung, auch am eigenen Ticket", async () => {
     loginAs(aliceId, "USER");
-    expect((await updateTicket(ticketId, {}, change())).error).toMatch(/not allowed/);
+    expect(await updateTicket(ticketId, {}, change())).toMatchObject({ code: "forbidden" });
     expect((await reload())?.status).toBe("OPEN");
   });
 
@@ -170,6 +170,6 @@ describe("updateTicket", () => {
     loginAs(agentId, "AGENT");
     expect((await updateTicket(ticketId, {}, change({ status: "HACKED" }))).fieldErrors?.status).toBeDefined();
     expect((await updateTicket(ticketId, {}, change({ assigneeId: bobId, reason: "Test" }))).error).toBe("Invalid assignee.");
-    expect((await updateTicket("gibt-es-nicht", {}, change())).error).toBe("Ticket not found.");
+    expect(await updateTicket("gibt-es-nicht", {}, change())).toMatchObject({ code: "not_found" });
   });
 });

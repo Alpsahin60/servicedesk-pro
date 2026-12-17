@@ -11,8 +11,15 @@ export type Priority = (typeof PRIORITIES)[number]
 export type FormState = {
   ok?: boolean
   error?: string
+  /** Maschinenlesbarer Grund, damit der Client reagieren kann (statt HTTP 500 durch geworfene Fehler). */
+  code?: "unauthorized" | "forbidden" | "invalid" | "not_found" | "rate_limited"
   fieldErrors?: Record<string, string[] | undefined>
 }
+
+export const UNAUTHORIZED: FormState = { error: "Please sign in again.", code: "unauthorized" }
+export const FORBIDDEN: FormState = { error: "You are not allowed to do this.", code: "forbidden" }
+export const NOT_FOUND: FormState = { error: "Ticket not found.", code: "not_found" }
+export const RATE_LIMITED = (what: string): FormState => ({ error: `Too many ${what} recently. Please try again later.`, code: "rate_limited" })
 
 /**
  * Zentrale Zugriffsregel (OWASP A01): USER sehen nur eigene Tickets,
@@ -50,5 +57,5 @@ export const updateTicketSchema = z.object({
 })
 
 export function fieldErrorsOf(error: z.ZodError): FormState {
-  return { error: "Please check the highlighted fields.", fieldErrors: z.flattenError(error).fieldErrors }
+  return { error: "Please check the highlighted fields.", code: "invalid", fieldErrors: z.flattenError(error).fieldErrors }
 }
