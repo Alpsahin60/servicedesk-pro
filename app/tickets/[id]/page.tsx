@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { ArrowLeft, User, Calendar, Tag, AlertCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, User, Tag, AlertCircle, MessageSquare } from "lucide-react";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
@@ -14,8 +14,14 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
 
   const { id } = await params;
 
-  const ticket = await prisma.ticket.findUnique({
-    where: { id },
+  const userRole = session.user.role;
+  const userId = session.user.id;
+
+  // Zugriffskontrolle (OWASP A01): Ein USER darf nur eigene Tickets sehen.
+  // Fremde Tickets liefern dieselbe "not found"-Seite wie nicht vorhandene,
+  // damit nicht erkennbar ist, ob eine ID existiert.
+  const ticket = await prisma.ticket.findFirst({
+    where: userRole === "USER" ? { id, creatorId: userId } : { id },
     include: {
       creator: true,
       assignee: true,
