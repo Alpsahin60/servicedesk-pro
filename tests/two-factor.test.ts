@@ -69,7 +69,7 @@ describe("Anmeldung mit zweitem Faktor", () => {
 
   it("verlangt den Code erst nach richtigem Passwort (kein Hinweis für Fremde)", async () => {
     reset();
-    expect(await authorizeCredentials({ email: EMAIL, password: "falsch-falsch" })).toBeNull(); // gleiche Antwort wie ohne 2FA
+    expect(await authorizeCredentials({ email: EMAIL, password: `wrong-${randomUUID()}` })).toBeNull(); // gleiche Antwort wie ohne 2FA
     await expect(authorizeCredentials({ email: EMAIL, password: PASSWORD })).rejects.toThrow("TotpRequired");
   });
 
