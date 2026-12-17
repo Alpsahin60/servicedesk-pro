@@ -27,8 +27,9 @@ export function parseTicketQuery(raw: Record<string, string | string[] | undefin
   })
 }
 
-export async function listTickets(user: CurrentUser, query: TicketQuery) {
-  const where = {
+/** Gemeinsame Filter für Liste und Export. Die Zugriffsregel steht zuerst und gilt immer. */
+export function ticketWhere(user: CurrentUser, query: TicketQuery) {
+  return {
     AND: [
       ticketScope(user), // Zugriffsregel zuerst und unabhängig von allen Filtern
       query.q ? { OR: [{ title: { contains: query.q } }, { description: { contains: query.q } }] } : {},
@@ -37,6 +38,10 @@ export async function listTickets(user: CurrentUser, query: TicketQuery) {
       query.mine && user.role !== "USER" ? { assigneeId: user.id } : {},
     ],
   }
+}
+
+export async function listTickets(user: CurrentUser, query: TicketQuery) {
+  const where = ticketWhere(user, query)
 
   const total = await prisma.ticket.count({ where })
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -77,4 +82,23 @@ export function ticketHref(query: TicketQuery, override: Partial<Record<keyof Ti
   for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v)
   const qs = params.toString()
   return qs ? `/tickets?${qs}` : "/tickets"
+}
+
+export const EXPORT_LIMIT = 5000
+
+/** Alle Treffer (ohne Seitenaufteilung, begrenzt) für den CSV-Export. */
+export async function exportTickets(user: CurrentUser, query: TicketQuery) {
+  return prisma.ticket.findMany({
+    where: ticketWhere(user, query),
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: EXPORT_LIMIT,
+    select: {
+      id: true, title: true, status: true, priority: true, impact: true, urgency: true,
+      createdAt: true, dueAt: true, resolvedAt: true,
+      category: { select: { name: true } },
+      team: { select: { name: true } },
+      creator: { select: { email: true } },
+      assignee: { select: { email: true } },
+    },
+  })
 }

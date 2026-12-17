@@ -13,6 +13,9 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Jede Seite wird pro Anfrage gerendert, damit der Nonce der Content-Security-Policy (proxy.ts) angewendet wird.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "ServiceDesk Pro",
   description: "Enterprise IT Ticket System",

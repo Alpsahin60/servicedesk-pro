@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronLeft, ChevronRight, PlusCircle, Search } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, PlusCircle, Search } from "lucide-react";
 import { requireUser, isStaff } from "@/lib/session";
 import { STATUSES } from "@/lib/tickets";
 import { listTickets, parseTicketQuery, ticketHref, PAGE_SIZE } from "@/lib/ticket-query";
@@ -27,6 +27,15 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
           </Link>
           <h1 className="text-2xl font-bold text-foreground">Tickets</h1>
         </div>
+        <div className="flex items-center gap-2">
+        <a
+          href={ticketHref(query, { page: undefined }).replace("/tickets", "/api/tickets/export")}
+          download
+          className="flex items-center gap-2 border border-border hover:bg-muted text-foreground px-4 py-2 rounded-xl transition-colors text-sm"
+        >
+          <Download size={16} aria-hidden="true" />
+          <span>Export CSV</span>
+        </a>
         <Link
           href="/tickets/new"
           className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-xl transition-all shadow-sm"
@@ -34,6 +43,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
           <PlusCircle size={18} aria-hidden="true" />
           <span>New Ticket</span>
         </Link>
+        </div>
       </header>
 
       <main className="max-w-6xl mx-auto animate-in space-y-4">

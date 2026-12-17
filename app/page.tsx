@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/session";
 import Link from "next/link";
-import { LogOut, TicketIcon, Users, CheckCircle2, Clock, Loader, UserX } from "lucide-react";
+import { SignOutButton } from "@/components/SignOutButton";
+import { TicketIcon, Users, CheckCircle2, Clock, Loader, UserX } from "lucide-react";
 import { getDashboardStats } from "@/lib/stats";
 
 export default async function Home() {
@@ -25,14 +26,7 @@ export default async function Home() {
             <p className="font-medium text-sm text-foreground">{user.name}</p>
             <p className="text-xs text-primary capitalize font-medium">Role: {user.role}</p>
           </div>
-          <Link
-            prefetch={false}
-            href="/api/auth/signout"
-            className="w-10 h-10 rounded-full bg-secondary border border-border text-secondary-foreground flex items-center justify-center hover:bg-muted transition-colors group"
-            title="Sign out"
-          >
-            <LogOut size={16} className="group-hover:text-primary transition-colors" />
-          </Link>
+          <SignOutButton />
         </div>
       </header>
       
