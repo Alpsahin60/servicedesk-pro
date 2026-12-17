@@ -4,6 +4,11 @@ import * as bcrypt from 'bcryptjs'
 const prisma = new PrismaClient()
 
 async function main() {
+  // Demo-Konten mit bekanntem Passwort dürfen nie in Produktion entstehen.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Seeding mit Demo-Zugangsdaten ist in Produktion gesperrt.')
+  }
+
   const hashedPassword = await bcrypt.hash('password123', 10)
 
   // Create an Admin

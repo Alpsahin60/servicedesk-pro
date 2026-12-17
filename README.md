@@ -73,7 +73,7 @@ The seeder creates three accounts. Password for all of them is `password123`.
 | Agent | `agent@example.com`   |
 | User  | `user@example.com`    |
 
-> The login page is pre-filled with the admin credentials for convenience.
+> The login form is intentionally empty; enter one of the dev-only accounts above. The seeder refuses to run with `NODE_ENV=production`.
 
 ### Scripts
 
