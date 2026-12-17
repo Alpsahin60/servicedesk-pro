@@ -21,10 +21,15 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  teamId        String?
+  team          Team?     @relation(fields: [teamId], references: [id])
+
   createdTickets Ticket[]  @relation("TicketCreator")
   assignedTickets Ticket[] @relation("TicketAssignee")
   comments       Comment[]
-  
+  assignmentsMade AssignmentLog[] @relation("AssignmentActor")
+  auditEntries    AuditLog[]
+
   accounts      Account[]
   sessions      Session[]
 }
@@ -34,7 +39,12 @@ model Ticket {
   title       String
   description String
   status      String   @default("OPEN")
-  priority    String @default("MEDIUM")
+  // Priorität wird aus Auswirkung x Dringlichkeit berechnet (ITIL-Matrix), nicht frei gewählt.
+  impact      String   @default("MEDIUM")
+  urgency     String   @default("MEDIUM")
+  priority    String   @default("MEDIUM")
+  dueAt       DateTime?
+  resolvedAt  DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -47,13 +57,19 @@ model Ticket {
   categoryId  String?
   category    Category? @relation(fields: [categoryId], references: [id])
 
+  teamId      String?
+  team        Team?     @relation(fields: [teamId], references: [id])
+
   comments    Comment[]
+  assignments AssignmentLog[]
 
   // Indizes für die häufigen Abfragen: Liste pro Ersteller, Filter nach Status/Zuweisung, Sortierung nach Datum.
   @@index([creatorId, createdAt])
   @@index([status])
   @@index([assigneeId, status])
   @@index([createdAt])
+  @@index([dueAt])
+  @@index([teamId, status])
 }
 
 model Category {
@@ -61,6 +77,49 @@ model Category {
   name        String   @unique
   description String?
   tickets     Ticket[]
+
+  // Jede Kategorie gehört genau einem Team: daraus folgt die automatische Zuweisung.
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id])
+}
+
+model Team {
+  id         String     @id @default(cuid())
+  name       String     @unique
+  members    User[]
+  categories Category[]
+  tickets    Ticket[]
+}
+
+// Verlauf jeder Zuweisung mit Grund, damit die Umleitungsquote messbar wird.
+model AssignmentLog {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromId    String?
+  toId      String?
+  reason    String
+  automatic Boolean  @default(false)
+  actorId   String?
+  actor     User?    @relation("AssignmentActor", fields: [actorId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// Unveränderliches Prüfprotokoll: wer hat wann was geändert.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  details   String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
 }
 
 model Comment {

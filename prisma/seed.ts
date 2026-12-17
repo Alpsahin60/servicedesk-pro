@@ -14,6 +14,11 @@ async function main() {
   const seedPassword = process.env.SEED_PASSWORD ?? randomBytes(12).toString('base64url')
   const hashedPassword = await bcrypt.hash(seedPassword, 10)
 
+  // Teams: jede Kategorie gehört genau einem Team (automatische Zuweisung).
+  const hwTeam = await prisma.team.upsert({ where: { name: 'Hardware Support' }, update: {}, create: { name: 'Hardware Support' } })
+  const swTeam = await prisma.team.upsert({ where: { name: 'Software Support' }, update: {}, create: { name: 'Software Support' } })
+  const nwTeam = await prisma.team.upsert({ where: { name: 'Network Team' }, update: {}, create: { name: 'Network Team' } })
+
   // Create an Admin
   await prisma.user.upsert({
     where: { email: 'admin@example.com' },
@@ -35,6 +40,7 @@ async function main() {
       name: 'Agent Smith',
       password: hashedPassword,
       role: 'AGENT',
+      teamId: nwTeam.id,
     },
   })
 
@@ -53,20 +59,20 @@ async function main() {
   // Create Categories
   const hwCategory = await prisma.category.upsert({
     where: { name: 'Hardware' },
-    update: {},
-    create: { name: 'Hardware', description: 'Issues with physical devices' },
+    update: { teamId: hwTeam.id },
+    create: { teamId: hwTeam.id, name: 'Hardware', description: 'Issues with physical devices' },
   })
 
   const swCategory = await prisma.category.upsert({
     where: { name: 'Software' },
-    update: {},
-    create: { name: 'Software', description: 'Issues with applications or OS' },
+    update: { teamId: swTeam.id },
+    create: { teamId: swTeam.id, name: 'Software', description: 'Issues with applications or OS' },
   })
 
   const nwCategory = await prisma.category.upsert({
     where: { name: 'Network' },
-    update: {},
-    create: { name: 'Network', description: 'Connectivity problems' },
+    update: { teamId: nwTeam.id },
+    create: { teamId: nwTeam.id, name: 'Network', description: 'Connectivity problems' },
   })
 
   // Create a sample ticket

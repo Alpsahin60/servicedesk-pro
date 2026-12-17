@@ -1,12 +1,13 @@
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { ArrowLeft, User, Tag, AlertCircle, MessageSquare } from "lucide-react";
+import { ArrowLeft, User, Tag, AlertCircle, MessageSquare, Clock } from "lucide-react";
 import { PriorityBadge, StatusBadge } from "@/components/Badges";
 import { CommentForm } from "@/components/CommentForm";
 import { TicketControls } from "@/components/TicketControls";
 import { isStaff } from "@/lib/session";
 import { ticketScope } from "@/lib/tickets";
+import { isOverdue } from "@/lib/sla";
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -23,6 +24,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
       creator: { select: { name: true, email: true } },
       assignee: { select: { name: true, email: true } },
       category: true,
+      team: { select: { name: true } },
       comments: {
         include: { author: { select: { name: true, email: true } } },
         orderBy: { createdAt: 'asc' }
@@ -35,6 +37,23 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
         where: { role: { in: ["AGENT", "ADMIN"] } },
         select: { id: true, name: true, email: true },
         orderBy: { name: "asc" },
+      })
+    : [];
+
+  const activity = isStaff(user) && ticket
+    ? await prisma.auditLog.findMany({
+        where: { entity: "ticket", entityId: ticket.id },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { id: true, action: true, details: true, createdAt: true, actor: { select: { name: true, email: true } } },
+      })
+    : [];
+  const assignments = isStaff(user) && ticket
+    ? await prisma.assignmentLog.findMany({
+        where: { ticketId: ticket.id },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: { id: true, reason: true, automatic: true, createdAt: true, actor: { select: { name: true, email: true } } },
       })
     : [];
 
@@ -91,6 +110,30 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
             
             <CommentForm ticketId={ticket.id} />
           </div>
+
+          {isStaff(user) && (
+            <section aria-labelledby="activity-heading" className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
+              <h3 id="activity-heading" className="font-semibold text-lg border-b border-border pb-3 mb-4">Activity</h3>
+              {assignments.length > 0 && (
+                <ul className="mb-4 space-y-1 text-sm text-muted-foreground">
+                  {assignments.map((a) => (
+                    <li key={a.id}>
+                      <span className="text-foreground">Assignment</span>: {a.reason}{" "}
+                      <span className="text-xs">({a.automatic ? "automatic" : a.actor?.name || a.actor?.email}, {a.createdAt.toISOString().slice(0, 16).replace("T", " ")})</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <ol className="space-y-1 text-sm">
+                {activity.map((e) => (
+                  <li key={e.id} className="text-muted-foreground">
+                    <time dateTime={e.createdAt.toISOString()} className="text-xs">{e.createdAt.toISOString().slice(0, 16).replace("T", " ")}</time>{" "}
+                    <span className="text-foreground">{e.action}</span> by {e.actor?.name || e.actor?.email || "system"}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </div>
 
         {/* Sidebar Info */}
@@ -100,7 +143,8 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               <TicketControls
                 ticketId={ticket.id}
                 status={ticket.status}
-                priority={ticket.priority}
+                impact={ticket.impact}
+                urgency={ticket.urgency}
                 assigneeId={ticket.assigneeId}
                 staff={staff}
               />
@@ -130,12 +174,25 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
             </div>
 
             <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500">
+                 <Clock size={16} />
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Due</p>
+                <p className="font-medium text-sm text-foreground">
+                  {ticket.dueAt ? ticket.dueAt.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—"}
+                  {isOverdue(ticket) && <span className="ml-2 text-xs font-semibold text-red-500">Overdue</span>}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500">
                  <Tag size={16} />
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Category</p>
-                <p className="font-medium text-sm text-foreground">{ticket.category?.name || 'None'}</p>
+                <p className="font-medium text-sm text-foreground">{ticket.category?.name || 'None'}{ticket.team && <span className="text-muted-foreground"> · {ticket.team.name}</span>}</p>
               </div>
             </div>
           </div>

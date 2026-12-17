@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { CurrentUser } from "@/lib/session"
+import { LEVELS } from "@/lib/sla"
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] as const
 export const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const
@@ -30,8 +31,10 @@ const text = (min: number, max: number) => z.string().trim().min(min).max(max)
 export const createTicketSchema = z.object({
   title: text(3, 120),
   description: text(5, 5000),
-  priority: z.enum(PRIORITIES),
-  categoryId: z.string().trim().max(64),
+  impact: z.enum(LEVELS),
+  urgency: z.enum(LEVELS),
+  // Kategorie ist Pflicht: sie bestimmt das zuständige Team.
+  categoryId: z.string().trim().min(1, "Please choose a category").max(64),
 })
 
 export const commentSchema = z.object({
@@ -40,8 +43,10 @@ export const commentSchema = z.object({
 
 export const updateTicketSchema = z.object({
   status: z.enum(STATUSES),
-  priority: z.enum(PRIORITIES),
+  impact: z.enum(LEVELS),
+  urgency: z.enum(LEVELS),
   assigneeId: z.string().trim().max(64), // leer = nicht zugewiesen
+  reason: z.string().trim().max(300),
 })
 
 export function fieldErrorsOf(error: z.ZodError): FormState {

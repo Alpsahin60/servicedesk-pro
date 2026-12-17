@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { requireUserForAction } from "@/lib/session"
+import { audit } from "@/lib/audit"
+import { pickAssignee } from "@/lib/assignment"
+import { computePriority, dueAtFor } from "@/lib/sla"
 import { MAX_TICKETS_PER_HOUR, createTicketSchema, fieldErrorsOf, type FormState } from "@/lib/tickets"
 
 export async function createTicket(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -11,12 +14,13 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
   const parsed = createTicketSchema.safeParse({
     title: formData.get("title"),
     description: formData.get("description"),
-    priority: formData.get("priority"),
-    categoryId: formData.get("categoryId") ?? "none",
+    impact: formData.get("impact"),
+    urgency: formData.get("urgency"),
+    categoryId: formData.get("categoryId") ?? "",
   })
   if (!parsed.success) return fieldErrorsOf(parsed.error)
 
-  const { title, description, priority, categoryId } = parsed.data
+  const { title, description, impact, urgency, categoryId } = parsed.data
 
   // Spam-Schutz ohne zusätzlichen Speicher: Anzahl der Tickets der letzten Stunde zählen.
   const recent = await prisma.ticket.count({
@@ -26,19 +30,39 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     return { error: "Too many tickets created recently. Please try again later." }
   }
 
-  // Nur existierende Kategorien zulassen (verhindert Fremdschlüssel-Fehler und Manipulation).
-  let validCategoryId: string | null = null
-  if (categoryId && categoryId !== "none") {
-    const category = await prisma.category.findUnique({ where: { id: categoryId }, select: { id: true } })
-    if (!category) return { error: "Unknown category.", fieldErrors: { categoryId: ["Unknown category"] } }
-    validCategoryId = category.id
-  }
+  // Nur existierende Kategorien zulassen; sie bestimmt das zuständige Team.
+  const category = await prisma.category.findUnique({
+    where: { id: categoryId },
+    select: { id: true, teamId: true },
+  })
+  if (!category) return { error: "Unknown category.", fieldErrors: { categoryId: ["Unknown category"] } }
 
-  // creatorId kommt immer aus der Session, nie aus dem Formular.
-  const ticket = await prisma.ticket.create({
-    data: { title, description, priority, status: "OPEN", categoryId: validCategoryId, creatorId: user.id },
-    select: { id: true },
+  const priority = computePriority(impact, urgency)
+  const now = new Date()
+
+  const ticketId = await prisma.$transaction(async (tx) => {
+    const assigneeId = await pickAssignee(tx, category.teamId)
+    // creatorId kommt immer aus der Session, nie aus dem Formular.
+    const ticket = await tx.ticket.create({
+      data: {
+        title, description, impact, urgency, priority,
+        status: "OPEN",
+        dueAt: dueAtFor(priority, now),
+        categoryId: category.id,
+        teamId: category.teamId,
+        assigneeId,
+        creatorId: user.id,
+      },
+      select: { id: true },
+    })
+    if (assigneeId) {
+      await tx.assignmentLog.create({
+        data: { ticketId: ticket.id, toId: assigneeId, reason: "Automatic assignment by category team", automatic: true },
+      })
+    }
+    await audit(tx, user.id, "ticket.created", "ticket", ticket.id, { priority, impact, urgency, assigneeId })
+    return ticket.id
   })
 
-  redirect(`/tickets/${ticket.id}`)
+  redirect(`/tickets/${ticketId}`)
 }

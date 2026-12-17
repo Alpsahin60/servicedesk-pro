@@ -4,6 +4,7 @@ import { requireUser, isStaff } from "@/lib/session";
 import { STATUSES } from "@/lib/tickets";
 import { listTickets, parseTicketQuery, ticketHref, PAGE_SIZE } from "@/lib/ticket-query";
 import { PriorityBadge, StatusBadge, labelOf } from "@/components/Badges";
+import { isOverdue } from "@/lib/sla";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -94,7 +95,10 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
                     <td className="px-6 py-4 font-medium text-foreground max-w-xs truncate">
                       <Link href={`/tickets/${ticket.id}`} className="hover:underline hover:text-primary">{ticket.title}</Link>
                     </td>
-                    <td className="px-6 py-4"><StatusBadge status={ticket.status} /></td>
+                    <td className="px-6 py-4">
+                      <StatusBadge status={ticket.status} />
+                      {isOverdue(ticket) && <span className="ml-2 text-xs font-semibold text-red-500">Overdue</span>}
+                    </td>
                     <td className="px-6 py-4"><PriorityBadge priority={ticket.priority} /></td>
                     <td className="px-6 py-4 text-muted-foreground">{ticket.category?.name || "-"}</td>
                     <td className="px-6 py-4 text-right text-muted-foreground">

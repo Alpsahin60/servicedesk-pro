@@ -4,14 +4,19 @@ import { createTicket } from "@/app/tickets/new/actions";
 import { addComment, updateTicket } from "@/app/tickets/[id]/actions";
 import { createUser, form, loginAs, logout } from "./helpers";
 
-let aliceId: string, bobId: string, agentId: string, adminId: string, ticketId: string, categoryId: string;
+let aliceId: string, bobId: string, agentId: string, adminId: string, ticketId: string, categoryId: string, noTeamCategoryId: string, teamId: string;
 
 beforeAll(async () => {
   aliceId = (await createUser("a-alice@example.test", "USER")).id;
   bobId = (await createUser("a-bob@example.test", "USER")).id;
   agentId = (await createUser("a-agent@example.test", "AGENT")).id;
   adminId = (await createUser("a-admin@example.test", "ADMIN")).id;
-  categoryId = (await prisma.category.create({ data: { name: "Test-Kategorie" } })).id;
+  const team = await prisma.team.create({ data: { name: "Test-Team" } });
+  teamId = team.id;
+  await prisma.user.update({ where: { id: agentId }, data: { teamId } });
+  categoryId = (await prisma.category.create({ data: { name: "Test-Kategorie", teamId } })).id;
+  noTeamCategoryId = (await prisma.category.create({ data: { name: "Ohne Team" } })).id;
+  validForm = { title: "Drucker kaputt", description: "Druckt nichts mehr", impact: "HIGH", urgency: "HIGH", categoryId };
   ticketId = (await prisma.ticket.create({ data: { title: "Alices Ticket", description: "x", creatorId: aliceId } })).id;
 });
 
@@ -19,37 +24,58 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-const valid = { title: "Drucker kaputt", description: "Druckt nichts mehr", priority: "HIGH", categoryId: "none" };
+let validForm: Record<string, string>;
 
 describe("createTicket", () => {
+  const f = (o: Record<string, string> = {}) => form({ ...validForm, ...o });
+
   it("lehnt Aufrufe ohne Session ab", async () => {
     logout();
-    await expect(createTicket({}, form(valid))).rejects.toThrow("Unauthorized");
+    await expect(createTicket({}, f())).rejects.toThrow("Unauthorized");
   });
 
-  it("setzt den Ersteller aus der Session, nicht aus dem Formular", async () => {
+  it("setzt Ersteller aus der Session und berechnet Priorität, Frist, Team und Zuweisung", async () => {
     loginAs(bobId, "USER");
-    await expect(createTicket({}, form({ ...valid, title: "Von Bob", creatorId: aliceId }))).rejects.toThrow(/REDIRECT:\/tickets\//);
-    const created = await prisma.ticket.findFirst({ where: { title: "Von Bob" } });
-    expect(created?.creatorId).toBe(bobId);
-    expect(created?.status).toBe("OPEN");
+    await expect(createTicket({}, f({ title: "Von Bob", creatorId: aliceId }))).rejects.toThrow(/REDIRECT:\/tickets\//);
+    const t = await prisma.ticket.findFirst({ where: { title: "Von Bob" }, include: { assignments: true } });
+    expect(t).toMatchObject({ creatorId: bobId, status: "OPEN", priority: "URGENT", teamId, assigneeId: agentId });
+    expect(t?.dueAt).toBeInstanceOf(Date);
+    expect(t?.assignments).toHaveLength(1);
+    expect(t?.assignments[0]).toMatchObject({ automatic: true, toId: agentId });
+    const log = await prisma.auditLog.findFirst({ where: { entity: "ticket", entityId: t!.id, action: "ticket.created" } });
+    expect(log?.actorId).toBe(bobId);
   });
 
-  it("validiert Titel, Beschreibung und Priorität serverseitig", async () => {
+  it("nimmt die Priorität nie aus dem Formular", async () => {
     loginAs(bobId, "USER");
-    const short = await createTicket({}, form({ ...valid, title: "ab" }));
-    expect(short.fieldErrors?.title).toBeDefined();
-    const bad = await createTicket({}, form({ ...valid, priority: "GOTT" }));
-    expect(bad.fieldErrors?.priority).toBeDefined();
-    const long = await createTicket({}, form({ ...valid, description: "x".repeat(5001) }));
-    expect(long.fieldErrors?.description).toBeDefined();
+    await expect(createTicket({}, f({ title: "Priorität-Manipulation", impact: "LOW", urgency: "LOW", priority: "URGENT" }))).rejects.toThrow(/REDIRECT/);
+    expect((await prisma.ticket.findFirst({ where: { title: "Priorität-Manipulation" } }))?.priority).toBe("LOW");
   });
 
-  it("lehnt unbekannte Kategorien ab und akzeptiert bekannte", async () => {
+  it("verlangt eine Kategorie und validiert alle Felder serverseitig", async () => {
     loginAs(bobId, "USER");
-    expect((await createTicket({}, form({ ...valid, categoryId: "erfunden" }))).error).toBe("Unknown category.");
-    await expect(createTicket({}, form({ ...valid, title: "Mit Kategorie", categoryId }))).rejects.toThrow(/REDIRECT/);
-    expect((await prisma.ticket.findFirst({ where: { title: "Mit Kategorie" } }))?.categoryId).toBe(categoryId);
+    expect((await createTicket({}, f({ categoryId: "" }))).fieldErrors?.categoryId).toBeDefined();
+    expect((await createTicket({}, f({ title: "ab" }))).fieldErrors?.title).toBeDefined();
+    expect((await createTicket({}, f({ impact: "GOTT" }))).fieldErrors?.impact).toBeDefined();
+    expect((await createTicket({}, f({ urgency: "" }))).fieldErrors?.urgency).toBeDefined();
+    expect((await createTicket({}, f({ description: "x".repeat(5001) }))).fieldErrors?.description).toBeDefined();
+    expect((await createTicket({}, f({ categoryId: "erfunden" }))).error).toBe("Unknown category.");
+  });
+
+  it("lässt Tickets ohne Team-Mitglieder unzugewiesen", async () => {
+    loginAs(bobId, "USER");
+    await expect(createTicket({}, f({ title: "Ohne Team", categoryId: noTeamCategoryId }))).rejects.toThrow(/REDIRECT/);
+    const t = await prisma.ticket.findFirst({ where: { title: "Ohne Team" }, include: { assignments: true } });
+    expect(t?.assigneeId).toBeNull();
+    expect(t?.assignments).toHaveLength(0);
+  });
+
+  it("verteilt auf das Teammitglied mit den wenigsten aktiven Tickets", async () => {
+    const second = await createUser("a-agent2@example.test", "AGENT");
+    await prisma.user.update({ where: { id: second.id }, data: { teamId } });
+    loginAs(bobId, "USER");
+    await expect(createTicket({}, f({ title: "Lastverteilung" }))).rejects.toThrow(/REDIRECT/);
+    expect((await prisma.ticket.findFirst({ where: { title: "Lastverteilung" } }))?.assigneeId).toBe(second.id);
   });
 
   it("begrenzt die Anzahl neuer Tickets pro Stunde", async () => {
@@ -58,7 +84,7 @@ describe("createTicket", () => {
       data: Array.from({ length: 20 }, (_, i) => ({ title: `Spam ${i}`, description: "x", creatorId: spammer.id })),
     });
     loginAs(spammer.id, "USER");
-    expect((await createTicket({}, form(valid))).error).toMatch(/Too many tickets/);
+    expect((await createTicket({}, f())).error).toMatch(/Too many tickets/);
   });
 });
 
@@ -95,32 +121,55 @@ describe("addComment", () => {
 });
 
 describe("updateTicket", () => {
-  const change = (o: Record<string, string> = {}) => form({ status: "IN_PROGRESS", priority: "URGENT", assigneeId: "", ...o });
+  const change = (o: Record<string, string> = {}) =>
+    form({ status: "IN_PROGRESS", impact: "MEDIUM", urgency: "MEDIUM", assigneeId: "", reason: "", ...o });
+  const reload = () => prisma.ticket.findUnique({ where: { id: ticketId } });
 
   it("verbietet USER jede Änderung, auch am eigenen Ticket", async () => {
     loginAs(aliceId, "USER");
     expect((await updateTicket(ticketId, {}, change())).error).toMatch(/not allowed/);
-    expect((await prisma.ticket.findUnique({ where: { id: ticketId } }))?.status).toBe("OPEN");
+    expect((await reload())?.status).toBe("OPEN");
   });
 
-  it("erlaubt AGENT Status, Priorität und Zuweisung zu ändern", async () => {
+  it("verlangt einen Grund für eine neue Zuweisung und protokolliert sie", async () => {
     loginAs(agentId, "AGENT");
-    expect((await updateTicket(ticketId, {}, change({ assigneeId: agentId }))).ok).toBe(true);
-    expect(await prisma.ticket.findUnique({ where: { id: ticketId } })).toMatchObject({
-      status: "IN_PROGRESS", priority: "URGENT", assigneeId: agentId,
-    });
+    const noReason = await updateTicket(ticketId, {}, change({ assigneeId: agentId }));
+    expect(noReason.fieldErrors?.reason).toBeDefined();
+    expect((await reload())?.assigneeId).toBeNull();
+
+    expect((await updateTicket(ticketId, {}, change({ assigneeId: agentId, reason: "Kennt das System" }))).ok).toBe(true);
+    expect(await reload()).toMatchObject({ status: "IN_PROGRESS", assigneeId: agentId });
+    const log = await prisma.assignmentLog.findFirst({ where: { ticketId } });
+    expect(log).toMatchObject({ toId: agentId, fromId: null, reason: "Kennt das System", actorId: agentId, automatic: false });
+    expect(await prisma.auditLog.count({ where: { entityId: ticketId, action: "ticket.assigned" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { entityId: ticketId, action: "ticket.status_changed" } })).toBe(1);
   });
 
-  it("erlaubt ADMIN die Zuweisung aufzuheben", async () => {
+  it("berechnet Priorität und Frist bei neuer Auswirkung/Dringlichkeit neu", async () => {
     loginAs(adminId, "ADMIN");
-    expect((await updateTicket(ticketId, {}, change({ assigneeId: "" }))).ok).toBe(true);
-    expect((await prisma.ticket.findUnique({ where: { id: ticketId } }))?.assigneeId).toBeNull();
+    const before = await reload();
+    expect((await updateTicket(ticketId, {}, change({ impact: "HIGH", urgency: "HIGH", assigneeId: agentId }))).ok).toBe(true);
+    const after = await reload();
+    expect(after?.priority).toBe("URGENT");
+    expect(after?.dueAt?.getTime()).toBeLessThan(before!.dueAt!.getTime());
+    expect(await prisma.auditLog.count({ where: { entityId: ticketId, action: "ticket.priority_changed" } })).toBe(1);
   });
 
-  it("lehnt ungültigen Status und Zuweisung an normale USER ab", async () => {
+  it("setzt resolvedAt beim Lösen und löscht es beim Wiedereröffnen; sperrt unerlaubte Übergänge", async () => {
+    loginAs(agentId, "AGENT");
+    expect((await updateTicket(ticketId, {}, change({ status: "RESOLVED", assigneeId: agentId }))).ok).toBe(true);
+    expect((await reload())?.resolvedAt).toBeInstanceOf(Date);
+    expect((await updateTicket(ticketId, {}, change({ status: "OPEN", assigneeId: agentId }))).fieldErrors?.status).toBeDefined();
+    expect((await updateTicket(ticketId, {}, change({ status: "CLOSED", assigneeId: agentId }))).ok).toBe(true);
+    expect((await updateTicket(ticketId, {}, change({ status: "IN_PROGRESS", assigneeId: agentId }))).error).toMatch(/cannot change/);
+    expect((await updateTicket(ticketId, {}, change({ status: "OPEN", assigneeId: agentId }))).ok).toBe(true);
+    expect((await reload())?.resolvedAt).toBeNull();
+  });
+
+  it("lehnt ungültigen Status, unbekanntes Ticket und Zuweisung an normale USER ab", async () => {
     loginAs(agentId, "AGENT");
     expect((await updateTicket(ticketId, {}, change({ status: "HACKED" }))).fieldErrors?.status).toBeDefined();
-    expect((await updateTicket(ticketId, {}, change({ assigneeId: bobId }))).error).toBe("Invalid assignee.");
+    expect((await updateTicket(ticketId, {}, change({ assigneeId: bobId, reason: "Test" }))).error).toBe("Invalid assignee.");
     expect((await updateTicket("gibt-es-nicht", {}, change())).error).toBe("Ticket not found.");
   });
 });

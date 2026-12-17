@@ -53,6 +53,7 @@ export async function listTickets(user: CurrentUser, query: TicketQuery) {
       status: true,
       priority: true,
       createdAt: true,
+      dueAt: true,
       category: { select: { name: true } },
       creator: { select: { name: true, email: true } },
       assignee: { select: { name: true, email: true } },

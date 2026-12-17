@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Save } from "lucide-react";
 import { createTicket } from "@/app/tickets/new/actions";
-import { PRIORITIES, type FormState } from "@/lib/tickets";
+import type { FormState } from "@/lib/tickets";
+import { computePriority, type Level } from "@/lib/sla";
+import { PriorityBadge } from "./Badges";
 import { FieldError, SubmitButton } from "./SubmitButton";
 
 const field =
@@ -13,6 +15,9 @@ const field =
 export function NewTicketForm({ categories }: { categories: { id: string; name: string }[] }) {
   const [state, action] = useActionState<FormState, FormData>(createTicket, {});
   const err = state.fieldErrors ?? {};
+  // Vorschau mit derselben Matrix wie auf dem Server; verbindlich ist nur die Berechnung des Servers.
+  const [impact, setImpact] = useState<Level>("MEDIUM");
+  const [urgency, setUrgency] = useState<Level>("MEDIUM");
 
   return (
     <form action={action} className="space-y-6" noValidate>
@@ -42,25 +47,42 @@ export function NewTicketForm({ categories }: { categories: { id: string; name: 
         <FieldError id="description-error" messages={err.description} />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <label htmlFor="priority" className="text-sm font-medium text-foreground">Priority</label>
-          <select id="priority" name="priority" defaultValue="MEDIUM" className={field}>
-            {PRIORITIES.map((p) => (
-              <option key={p} value={p}>{p.charAt(0) + p.slice(1).toLowerCase()}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-2">
-          <label htmlFor="categoryId" className="text-sm font-medium text-foreground">Category</label>
-          <select id="categoryId" name="categoryId" defaultValue="none" className={field}>
-            <option value="none">-- select category --</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </div>
+      <div className="space-y-2">
+        <label htmlFor="categoryId" className="text-sm font-medium text-foreground">Category</label>
+        <select
+          id="categoryId" name="categoryId" required defaultValue=""
+          aria-invalid={!!err.categoryId} aria-describedby="category-error" className={field}
+        >
+          <option value="" disabled>Choose a category…</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+        <FieldError id="category-error" messages={err.categoryId} />
       </div>
+
+      <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <legend className="text-sm font-medium text-foreground mb-2">How serious is it?</legend>
+        <div className="space-y-2">
+          <label htmlFor="impact" className="text-xs text-muted-foreground">Impact: who is affected?</label>
+          <select id="impact" name="impact" value={impact} onChange={(e) => setImpact(e.target.value as Level)} className={field}>
+            <option value="LOW">Only me</option>
+            <option value="MEDIUM">Several people or a team</option>
+            <option value="HIGH">The whole company or business-critical</option>
+          </select>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="urgency" className="text-xs text-muted-foreground">Urgency: how soon is a fix needed?</label>
+          <select id="urgency" name="urgency" value={urgency} onChange={(e) => setUrgency(e.target.value as Level)} className={field}>
+            <option value="LOW">Can wait</option>
+            <option value="MEDIUM">Work is hindered</option>
+            <option value="HIGH">Work is blocked</option>
+          </select>
+        </div>
+        <p className="sm:col-span-2 text-sm text-muted-foreground flex items-center gap-2" aria-live="polite">
+          Resulting priority: <PriorityBadge priority={computePriority(impact, urgency)} />
+        </p>
+      </fieldset>
 
       <div className="pt-4 flex justify-end gap-3">
         <Link href="/tickets" className="px-6 py-2.5 rounded-xl border border-border hover:bg-muted text-foreground font-medium transition-colors">
