@@ -1,0 +1,79 @@
+import { z } from "zod"
+import { prisma } from "@/lib/prisma"
+import type { CurrentUser } from "@/lib/session"
+import { STATUSES, PRIORITIES, ticketScope } from "@/lib/tickets"
+
+export const PAGE_SIZE = 15
+
+// Alle Werte kommen aus der Adresszeile und sind unvertrauenswürdig: ungültige Werte werden verworfen, nicht abgelehnt.
+const queryParams = z.object({
+  q: z.string().trim().max(100).catch(""),
+  status: z.enum(STATUSES).optional().catch(undefined),
+  priority: z.enum(PRIORITIES).optional().catch(undefined),
+  mine: z.literal("1").optional().catch(undefined), // nur Mitarbeiter: mir zugewiesen
+  page: z.coerce.number().int().min(1).max(10_000).catch(1),
+})
+
+export type TicketQuery = z.infer<typeof queryParams>
+
+export function parseTicketQuery(raw: Record<string, string | string[] | undefined>): TicketQuery {
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
+  return queryParams.parse({
+    q: first(raw.q) ?? "",
+    status: first(raw.status),
+    priority: first(raw.priority),
+    mine: first(raw.mine),
+    page: first(raw.page) ?? 1,
+  })
+}
+
+export async function listTickets(user: CurrentUser, query: TicketQuery) {
+  const where = {
+    AND: [
+      ticketScope(user), // Zugriffsregel zuerst und unabhängig von allen Filtern
+      query.q ? { OR: [{ title: { contains: query.q } }, { description: { contains: query.q } }] } : {},
+      query.status ? { status: query.status } : {},
+      query.priority ? { priority: query.priority } : {},
+      query.mine && user.role !== "USER" ? { assigneeId: user.id } : {},
+    ],
+  }
+
+  const total = await prisma.ticket.count({ where })
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(query.page, pageCount)
+
+  const tickets = await prisma.ticket.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], // stabile Reihenfolge für die Seitenaufteilung
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      priority: true,
+      createdAt: true,
+      category: { select: { name: true } },
+      creator: { select: { name: true, email: true } },
+      assignee: { select: { name: true, email: true } },
+    },
+  })
+
+  return { tickets, total, page, pageCount }
+}
+
+/** Baut eine Adresse mit den aktuellen Filtern, ersetzt aber einzelne Werte (für Links). */
+export function ticketHref(query: TicketQuery, override: Partial<Record<keyof TicketQuery, string | undefined>>) {
+  const merged: Record<string, string | undefined> = {
+    q: query.q || undefined,
+    status: query.status,
+    priority: query.priority,
+    mine: query.mine,
+    page: query.page > 1 ? String(query.page) : undefined,
+    ...override,
+  }
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v)
+  const qs = params.toString()
+  return qs ? `/tickets?${qs}` : "/tickets"
+}

@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { ArrowLeft, User, Tag, AlertCircle, MessageSquare } from "lucide-react";
+import { PriorityBadge, StatusBadge } from "@/components/Badges";
 import { CommentForm } from "@/components/CommentForm";
 import { TicketControls } from "@/components/TicketControls";
 import { isStaff } from "@/lib/session";
@@ -114,7 +115,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Status</p>
-                <p className="font-medium text-sm text-foreground">{ticket.status}</p>
+                <StatusBadge status={ticket.status} />
               </div>
             </div>
 
@@ -124,7 +125,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Priority</p>
-                <p className="font-medium text-sm text-foreground">{ticket.priority}</p>
+                <PriorityBadge priority={ticket.priority} />
               </div>
             </div>
 
