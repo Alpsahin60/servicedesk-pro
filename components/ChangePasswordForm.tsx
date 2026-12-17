@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useEffect } from "react";
 import { signOut } from "next-auth/react";
 import { changePassword } from "@/app/(app)/account/actions";
-import type { FormState } from "@/lib/tickets";
+import { useActionForm } from "./useActionForm";
 import { FieldError, SubmitButton } from "./SubmitButton";
 
 const field =
@@ -16,7 +16,7 @@ const FIELDS = [
 ] as const;
 
 export function ChangePasswordForm() {
-  const [state, action] = useActionState<FormState, FormData>(changePassword, {});
+  const { state, pending, onSubmit } = useActionForm(changePassword);
   const err = state.fieldErrors ?? {};
 
   // Alle Sessions sind nach der Änderung ungültig: sauber abmelden und neu anmelden lassen.
@@ -27,7 +27,7 @@ export function ChangePasswordForm() {
   }, [state.ok]);
 
   return (
-    <form action={action} className="space-y-5" noValidate>
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
       {state.error && !state.fieldErrors && <p role="alert" className="text-sm text-red-500">{state.error}</p>}
       {state.ok && <p role="status" className="text-sm text-green-500">Password changed. Signing you out…</p>}
       {FIELDS.map(({ name, label, kind }) => (
@@ -41,7 +41,7 @@ export function ChangePasswordForm() {
           <FieldError id={`${name}-error`} messages={err[name]} />
         </div>
       ))}
-      <SubmitButton>Change password</SubmitButton>
+      <SubmitButton pending={pending}>Change password</SubmitButton>
     </form>
   );
 }

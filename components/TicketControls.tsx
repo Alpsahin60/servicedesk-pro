@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { updateTicket } from "@/app/(app)/tickets/[id]/actions";
-import { REASON_CODES, type FormState } from "@/lib/tickets";
+import { REASON_CODES } from "@/lib/tickets";
+import { useActionForm } from "./useActionForm";
 import { allowedNextStatuses, computePriority, LEVELS, type Level } from "@/lib/sla";
 import { FieldError, SubmitButton } from "./SubmitButton";
 import { PriorityBadge, labelOf } from "./Badges";
@@ -15,7 +16,7 @@ const field =
 export function TicketControls(props: {
   ticketId: string; status: string; impact: string; urgency: string; assigneeId: string | null; staff: Staff[]; version: string;
 }) {
-  const [state, action] = useActionState<FormState, FormData>(updateTicket.bind(null, props.ticketId), {});
+  const { state, pending, onSubmit } = useActionForm(updateTicket.bind(null, props.ticketId));
   const [impact, setImpact] = useState(props.impact as Level);
   const [urgency, setUrgency] = useState(props.urgency as Level);
   const [assignee, setAssignee] = useState(props.assigneeId ?? "");
@@ -29,9 +30,9 @@ export function TicketControls(props: {
   }, [state]);
 
   return (
-    <form ref={formRef} action={action} className="space-y-3">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="version" value={props.version} />
-      <h3 className="font-semibold text-lg border-b border-border pb-3">Manage</h3>
+      <h2 className="font-semibold text-lg border-b border-border pb-3">Manage</h2>
       <div>
         <label htmlFor="status" className="text-xs text-muted-foreground">Status</label>
         {/* Nur erlaubte Übergänge anbieten; der Server prüft sie trotzdem erneut. */}
@@ -81,10 +82,9 @@ export function TicketControls(props: {
         />
         <FieldError id="reason-error" messages={err.reason} />
       </div>
-      <SubmitButton className="w-full">Save changes</SubmitButton>
-      <p role="status" aria-live="polite" className={`text-xs ${state.error ? "text-red-500" : "text-green-500"}`}>
-        {state.error ?? (state.ok ? "Saved." : "")}
-      </p>
+      <SubmitButton pending={pending} className="w-full">Save changes</SubmitButton>
+      {state.error && <p role="alert" className="text-sm text-red-400">{state.error}</p>}
+      <p role="status" aria-live="polite" className="text-sm text-green-400">{state.ok ? "Saved." : ""}</p>
     </form>
   );
 }

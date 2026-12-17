@@ -17,6 +17,8 @@ export type FormState = {
   fieldErrors?: Record<string, string[] | undefined>
   /** Eingegebene Werte (ohne Geheimnisse), damit das Formular nach einem Fehler nichts verliert. */
   values?: Record<string, string>
+  /** Einmalig anzuzeigende Daten (Zwei-Faktor-Einrichtung). */
+  payload?: { secret?: string; uri?: string; recoveryCodes?: string[] }
 }
 
 export const UNAUTHORIZED: FormState = { error: "Please sign in again.", code: "unauthorized" }

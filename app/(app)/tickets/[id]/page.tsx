@@ -84,14 +84,14 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
         <div className="md:col-span-2 space-y-6">
           {/* Main Content */}
           <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
-            <h3 className="font-semibold text-lg border-b border-border pb-3 mb-4">Description</h3>
+            <h2 className="font-semibold text-lg border-b border-border pb-3 mb-4">Description</h2>
             <div className="text-foreground whitespace-pre-wrap">{ticket.description}</div>
           </div>
 
           <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
-            <h3 className="font-semibold text-lg border-b border-border pb-3 mb-4 flex items-center gap-2">
+            <h2 className="font-semibold text-lg border-b border-border pb-3 mb-4 flex items-center gap-2">
               <MessageSquare size={18} /> Comments
-            </h3>
+            </h2>
             
             <div className="space-y-4 mb-6">
               {ticket.comments.length === 0 ? (
@@ -114,7 +114,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
 
           {isStaff(user) && (
             <section aria-labelledby="activity-heading" className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
-              <h3 id="activity-heading" className="font-semibold text-lg border-b border-border pb-3 mb-4">Activity</h3>
+              <h2 id="activity-heading" className="font-semibold text-lg border-b border-border pb-3 mb-4">Activity</h2>
               {assignments.length > 0 && (
                 <ul className="mb-4 space-y-1 text-sm text-muted-foreground">
                   {assignments.map((a) => (
@@ -142,6 +142,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
           {isStaff(user) && (
             <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
               <TicketControls
+                key={ticket.updatedAt.toISOString()}
                 ticketId={ticket.id}
                 status={ticket.status}
                 impact={ticket.impact}
@@ -153,7 +154,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
             </div>
           )}
           <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm space-y-4">
-            <h3 className="font-semibold text-lg border-b border-border pb-3">Details</h3>
+            <h2 className="font-semibold text-lg border-b border-border pb-3">Details</h2>
             
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-link">
@@ -200,7 +201,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
           </div>
 
           <div className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm space-y-4">
-            <h3 className="font-semibold text-lg border-b border-border pb-3">People</h3>
+            <h2 className="font-semibold text-lg border-b border-border pb-3">People</h2>
             
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">

@@ -3,8 +3,10 @@
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 
-export function SubmitButton({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  const { pending } = useFormStatus();
+export function SubmitButton({ children, className = "", pending: pendingProp }: { children: React.ReactNode; className?: string; pending?: boolean }) {
+  // Mit useActionForm (onSubmit) kommt der Zustand als Prop, bei normalen Formularen aus useFormStatus.
+  const status = useFormStatus();
+  const pending = pendingProp ?? status.pending;
   return (
     <button
       type="submit"
@@ -19,10 +21,11 @@ export function SubmitButton({ children, className = "" }: { children: React.Rea
 }
 
 export function FieldError({ id, messages }: { id: string; messages?: string[] }) {
-  if (!messages?.length) return null;
+  // Der Container ist immer vorhanden: aria-describedby zeigt so nie auf eine fehlende ID, und Screenreader
+  // melden Inhalte, die in einen schon bestehenden Hinweisbereich eingefügt werden.
   return (
-    <p id={id} role="alert" className="text-sm text-red-400 mt-1">
-      {messages[0]}
+    <p id={id} role="alert" className="text-sm text-red-400 mt-1 empty:hidden">
+      {messages?.[0]}
     </p>
   );
 }
