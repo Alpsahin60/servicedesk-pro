@@ -21,7 +21,7 @@ export function SubmitButton({ children, className = "" }: { children: React.Rea
 export function FieldError({ id, messages }: { id: string; messages?: string[] }) {
   if (!messages?.length) return null;
   return (
-    <p id={id} className="text-xs text-red-500 mt-1">
+    <p id={id} role="alert" className="text-sm text-red-400 mt-1">
       {messages[0]}
     </p>
   );

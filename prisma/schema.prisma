@@ -48,6 +48,8 @@ model User {
 
 model Ticket {
   id          String         @id @default(cuid())
+  // Fortlaufende, für Menschen lesbare Nummer (T-0042). Die cuid bleibt intern und in den Adressen.
+  number      Int?           @unique
   title       String
   description String
   // Kleingeschriebener Suchtext (de-CH): SQLite-LIKE ignoriert Gross-/Kleinschreibung nur bei ASCII, Umlaute nicht.

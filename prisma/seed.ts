@@ -100,8 +100,10 @@ async function main() {
     const exists = await prisma.ticket.findFirst({ where: { title: sample.title, creatorId: user.id }, select: { id: true } })
     if (exists) continue
     const priority = computePriority(sample.impact, sample.urgency)
+    const last = await prisma.ticket.aggregate({ _max: { number: true } })
     await prisma.ticket.create({
       data: {
+        number: (last._max.number ?? 0) + 1,
         title: sample.title,
         description: sample.description,
         searchText: `${sample.title} ${sample.description}`.toLocaleLowerCase('de-CH'),

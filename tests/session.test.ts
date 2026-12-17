@@ -60,8 +60,20 @@ describe("Quellcode-Regeln", () => {
   });
 
   it("hat weder dangerouslySetInnerHTML noch Raw-Queries", () => {
-    const offenders = files.filter((f) => /dangerouslySetInnerHTML|\$queryRaw|\$executeRaw/.test(readFileSync(f, "utf8")));
+    // Einzige Ausnahme: die Sicherung braucht SQLite-eigene Befehle (VACUUM INTO, PRAGMA) mit festen Texten und
+    // gebundenen Parametern, nie mit Benutzereingaben. Sie wird nur von Skripten benutzt, nicht von Seiten.
+    const allowedRaw = path.join("lib", "backup.ts");
+    const offenders = files.filter((f) => {
+      const text = readFileSync(f, "utf8");
+      if (/dangerouslySetInnerHTML/.test(text)) return true;
+      return !f.endsWith(allowedRaw) && /\$queryRaw|\$executeRaw/.test(text);
+    });
     expect(offenders).toEqual([]);
+  });
+
+  it("verwendet Raw-Queries nur in der Sicherung und die dort nicht mit Verkettung", () => {
+    const text = readFileSync(path.resolve(__dirname, "..", "lib", "backup.ts"), "utf8");
+    expect(text).not.toMatch(/\$(query|execute)RawUnsafe\(\s*[`"'][^`"']*\$\{/); // keine Einsetzung in Unsafe-Aufrufe
   });
 
   it("wirft in Server Actions keine Fehler mehr für erwartbare Zustände", () => {

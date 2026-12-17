@@ -5,8 +5,8 @@ vi.setConfig({ testTimeout: 60_000 });
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { changePassword } from "@/app/account/actions";
-import { createUser as adminCreateUser, updateUser } from "@/app/admin/actions";
+import { changePassword } from "@/app/(app)/account/actions";
+import { createUser as adminCreateUser, updateUser } from "@/app/(app)/admin/actions";
 import { getCurrentUser } from "@/lib/session";
 import { form, loginAs, logout } from "./helpers";
 

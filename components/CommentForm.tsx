@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { addComment } from "@/app/tickets/[id]/actions";
+import { addComment } from "@/app/(app)/tickets/[id]/actions";
 import type { FormState } from "@/lib/tickets";
 import { FieldError, SubmitButton } from "./SubmitButton";
 

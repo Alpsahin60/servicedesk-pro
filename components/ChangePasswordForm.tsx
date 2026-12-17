@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { signOut } from "next-auth/react";
-import { changePassword } from "@/app/account/actions";
+import { changePassword } from "@/app/(app)/account/actions";
 import type { FormState } from "@/lib/tickets";
 import { FieldError, SubmitButton } from "./SubmitButton";
 

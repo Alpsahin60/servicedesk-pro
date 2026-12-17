@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prisma } from "@/lib/prisma";
-import TicketDetailsPage from "@/app/tickets/[id]/page";
+import TicketDetailsPage from "@/app/(app)/tickets/[id]/page";
 import { createUser, loginAs, logout } from "./helpers";
 
 const SECRET_TITLE = "Geheimes Ticket von Alice";

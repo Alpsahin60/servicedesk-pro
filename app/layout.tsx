@@ -17,7 +17,8 @@ const geistMono = Geist_Mono({
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "ServiceDesk Pro",
+  // Jede Seite setzt ihren eigenen Titel (WCAG 2.4.2), der Zusatz kommt aus der Vorlage.
+  title: { default: "ServiceDesk Pro", template: "%s – ServiceDesk Pro" },
   description: "Enterprise IT Ticket System",
 };
 

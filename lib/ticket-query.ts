@@ -15,6 +15,10 @@ const queryParams = z.object({
   mine: z.literal("1").optional().catch(undefined), // nur Mitarbeiter: mir zugewiesen
   unassigned: z.literal("1").optional().catch(undefined), // nur Mitarbeiter: offen und niemandem zugewiesen
   due: z.enum(["overdue", "soon"]).optional().catch(undefined),
+  category: z.string().trim().max(64).optional().catch(undefined),
+  assignee: z.string().trim().max(64).optional().catch(undefined), // nur Mitarbeiter
+  sort: z.enum(["created", "due", "title", "number"]).catch("created"),
+  dir: z.enum(["asc", "desc"]).catch("desc"),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 })
 
@@ -29,6 +33,10 @@ export function parseTicketQuery(raw: Record<string, string | string[] | undefin
     mine: first(raw.mine),
     unassigned: first(raw.unassigned),
     due: first(raw.due),
+    category: first(raw.category),
+    assignee: first(raw.assignee),
+    sort: first(raw.sort) ?? "created",
+    dir: first(raw.dir) ?? "desc",
     page: first(raw.page) ?? 1,
   })
 }
@@ -50,12 +58,21 @@ export function ticketWhere(user: CurrentUser, query: TicketQuery) {
         : {},
       query.status ? { status: query.status } : {},
       query.priority ? { priority: query.priority } : {},
+      query.category ? { categoryId: query.category } : {},
+      query.assignee && user.role !== "USER" ? { assigneeId: query.assignee === "none" ? null : query.assignee } : {},
       query.mine && user.role !== "USER" ? { assigneeId: user.id } : {},
       query.unassigned && user.role !== "USER" ? { assigneeId: null, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
       query.due === "overdue" ? { dueAt: { lt: new Date() }, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
       query.due === "soon" ? { dueAt: { gte: new Date(), lt: new Date(Date.now() + DUE_SOON_MS) }, status: { in: ["OPEN", "IN_PROGRESS"] } } : {},
     ],
   }
+}
+
+const SORT_FIELD = { created: "createdAt", due: "dueAt", title: "title", number: "number" } as const
+
+/** Sortierung mit stabilem Zweitschlüssel, damit die Seitenaufteilung keine Zeilen doppelt oder gar nicht zeigt. */
+function orderBy(query: TicketQuery) {
+  return [{ [SORT_FIELD[query.sort]]: query.dir }, { id: "desc" as const }]
 }
 
 export async function listTickets(user: CurrentUser, query: TicketQuery) {
@@ -67,17 +84,19 @@ export async function listTickets(user: CurrentUser, query: TicketQuery) {
 
   const tickets = await prisma.ticket.findMany({
     where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }], // stabile Reihenfolge für die Seitenaufteilung
+    orderBy: orderBy(query),
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
     select: {
       id: true,
+      number: true,
       title: true,
       status: true,
       priority: true,
       createdAt: true,
       dueAt: true,
       category: { select: { name: true } },
+      assignee: { select: { name: true, email: true } },
     },
   })
 
@@ -91,6 +110,10 @@ export function ticketHref(query: TicketQuery, override: Partial<Record<keyof Ti
     status: query.status,
     priority: query.priority,
     mine: query.mine,
+    category: query.category,
+    assignee: query.assignee,
+    sort: query.sort === "created" ? undefined : query.sort,
+    dir: query.dir === "desc" ? undefined : query.dir,
     unassigned: query.unassigned,
     due: query.due,
     page: query.page > 1 ? String(query.page) : undefined,

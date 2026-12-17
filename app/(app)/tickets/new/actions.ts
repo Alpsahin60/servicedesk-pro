@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/session"
 import { audit } from "@/lib/audit"
 import { notify } from "@/lib/notify"
 import { pickAssignee } from "@/lib/assignment"
+import { nextTicketNumber } from "@/lib/ticket-number"
 import { computePriority, dueAtFor } from "@/lib/sla"
 import { MAX_TICKETS_PER_HOUR, RATE_LIMITED, UNAUTHORIZED, createTicketSchema, fieldErrorsOf, type FormState } from "@/lib/tickets"
 
@@ -20,7 +21,15 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     urgency: formData.get("urgency"),
     categoryId: formData.get("categoryId") ?? "",
   })
-  if (!parsed.success) return fieldErrorsOf(parsed.error)
+  // Eingaben bei jedem Fehler zurückgeben, sonst setzt React das Formular zurück und der Benutzer verliert seinen Text.
+  const values = {
+    title: String(formData.get("title") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    categoryId: String(formData.get("categoryId") ?? ""),
+    impact: String(formData.get("impact") ?? "MEDIUM"),
+    urgency: String(formData.get("urgency") ?? "MEDIUM"),
+  }
+  if (!parsed.success) return fieldErrorsOf(parsed.error, values)
 
   const { title, description, impact, urgency, categoryId } = parsed.data
 
@@ -31,6 +40,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
       error: "Company-wide impact is set by the service desk after triage. Please choose a lower impact.",
       code: "invalid",
       fieldErrors: { impact: ["Set by the service desk"] },
+      values,
     }
   }
 
@@ -39,7 +49,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     where: { id: categoryId },
     select: { id: true, teamId: true },
   })
-  if (!category) return { error: "Unknown category.", code: "invalid", fieldErrors: { categoryId: ["Unknown category"] } }
+  if (!category) return { error: "Unknown category.", code: "invalid", fieldErrors: { categoryId: ["Unknown category"] }, values }
 
   const priority = computePriority(impact, urgency)
   const now = new Date()
@@ -58,6 +68,7 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
       // creatorId kommt immer aus der Session, nie aus dem Formular.
       const ticket = await tx.ticket.create({
         data: {
+          number: await nextTicketNumber(tx),
           title, description, impact, urgency, priority,
           status: "OPEN",
           dueAt: dueAtFor(priority, now),
@@ -81,9 +92,9 @@ export async function createTicket(_prev: FormState, formData: FormData): Promis
     })
   } catch {
     // Datenbankfehler (z. B. Sperre unter Last): verständliche Meldung statt Fehlerseite, damit nicht doppelt gesendet wird.
-    return { error: "The ticket could not be saved. Please check your tickets before trying again." }
+    return { error: "The ticket could not be saved. Please check your tickets before trying again.", values }
   }
-  if (!ticketId) return RATE_LIMITED("tickets")
+  if (!ticketId) return { ...RATE_LIMITED("tickets"), values }
 
   redirect(`/tickets/${ticketId}`)
 }

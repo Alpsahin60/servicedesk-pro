@@ -1,4 +1,5 @@
 import { z } from "zod"
+import "@/lib/zod-messages"
 import type { CurrentUser } from "@/lib/session"
 import { LEVELS } from "@/lib/sla"
 
@@ -14,6 +15,8 @@ export type FormState = {
   /** Maschinenlesbarer Grund, damit der Client reagieren kann (statt HTTP 500 durch geworfene Fehler). */
   code?: "unauthorized" | "forbidden" | "invalid" | "not_found" | "rate_limited" | "conflict"
   fieldErrors?: Record<string, string[] | undefined>
+  /** Eingegebene Werte (ohne Geheimnisse), damit das Formular nach einem Fehler nichts verliert. */
+  values?: Record<string, string>
 }
 
 export const UNAUTHORIZED: FormState = { error: "Please sign in again.", code: "unauthorized" }
@@ -65,6 +68,6 @@ export const updateTicketSchema = z.object({
   version: z.string().max(40), // updatedAt, wie es der Benutzer gesehen hat (optimistisches Sperren)
 })
 
-export function fieldErrorsOf(error: z.ZodError): FormState {
-  return { error: "Please check the highlighted fields.", code: "invalid", fieldErrors: z.flattenError(error).fieldErrors }
+export function fieldErrorsOf(error: z.ZodError, values?: Record<string, string>): FormState {
+  return { error: "Please check the highlighted fields.", code: "invalid", fieldErrors: z.flattenError(error).fieldErrors, values }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { updateTicket } from "@/app/tickets/[id]/actions";
+import { updateTicket } from "@/app/(app)/tickets/[id]/actions";
 import { REASON_CODES, type FormState } from "@/lib/tickets";
 import { allowedNextStatuses, computePriority, LEVELS, type Level } from "@/lib/sla";
 import { FieldError, SubmitButton } from "./SubmitButton";

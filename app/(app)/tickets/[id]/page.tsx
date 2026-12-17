@@ -1,7 +1,6 @@
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import Link from "next/link";
-import { ArrowLeft, User, Tag, AlertCircle, MessageSquare, Clock } from "lucide-react";
+import { User, Tag, AlertCircle, MessageSquare, Clock } from "lucide-react";
 import { PriorityBadge, StatusBadge } from "@/components/Badges";
 import { CommentForm } from "@/components/CommentForm";
 import { TicketControls } from "@/components/TicketControls";
@@ -9,7 +8,13 @@ import { isStaff } from "@/lib/session";
 import { ticketScope } from "@/lib/tickets";
 import { publicUserSelect } from "@/lib/selects";
 import { isOverdue } from "@/lib/sla";
+import { PageHeader } from "@/components/PageHeader";
+import { NotFoundCard } from "@/components/NotFoundCard";
+import { describeAudit } from "@/lib/audit-text";
+import { formatTicketNumber } from "@/lib/ticket-number";
 import { formatDateTime } from "@/lib/format";
+
+export const metadata = { title: "Ticket" };
 
 export default async function TicketDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
@@ -35,12 +40,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
   });
 
   if (!ticket) {
-    return (
-      <div className="min-h-screen p-8 bg-background flex flex-col items-center justify-center">
-        <h1 className="text-2xl font-bold text-foreground mb-4">Ticket not found</h1>
-        <Link href="/tickets" className="text-primary hover:underline">Return to tickets</Link>
-      </div>
-    );
+    return <NotFoundCard title="Ticket not found" text="This ticket does not exist or you are not allowed to see it." href="/tickets" linkLabel="Back to tickets" />;
   }
 
   // Zusatzdaten nur für Mitarbeiter und erst nach der Zugriffsprüfung, parallel geladen.
@@ -56,7 +56,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
           where: { entity: "ticket", entityId: ticket.id },
           orderBy: { createdAt: "desc" },
           take: 50,
-          select: { id: true, action: true, createdAt: true, actor: { select: publicUserSelect } },
+          select: { id: true, action: true, details: true, createdAt: true, actor: { select: publicUserSelect } },
         }),
         prisma.assignmentLog.findMany({
           where: { ticketId: ticket.id },
@@ -72,18 +72,14 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
     : staff;
 
   return (
-    <div className="min-h-screen p-4 sm:p-8 bg-background">
-      <header className="flex items-center gap-4 mb-8 pb-4 border-b border-border">
-        <Link href="/tickets" aria-label="Back to tickets" className="text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft size={20} />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">{ticket.title}</h1>
-          <p className="text-sm text-muted-foreground mt-1">Ticket #{ticket.id.slice(0,8)}</p>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        title={ticket.title}
+        subtitle={<>{formatTicketNumber(ticket)} · created {formatDateTime(ticket.createdAt)}</>}
+        back={{ href: "/tickets", label: "Back to tickets" }}
+      />
 
-      <main className="max-w-6xl mx-auto animate-in grid grid-cols-1 md:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         
         <div className="md:col-span-2 space-y-6">
           {/* Main Content */}
@@ -133,7 +129,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
                 {activity.map((e) => (
                   <li key={e.id} className="text-muted-foreground">
                     <time dateTime={e.createdAt.toISOString()} className="text-xs">{formatDateTime(e.createdAt)}</time>{" "}
-                    <span className="text-foreground">{e.action}</span> by {e.actor?.name || e.actor?.email || "system"}
+                    <span className="text-foreground">{e.actor?.name || e.actor?.email || "System"}</span> {describeAudit(e.action, e.details)}
                   </li>
                 ))}
               </ol>
@@ -160,7 +156,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
             <h3 className="font-semibold text-lg border-b border-border pb-3">Details</h3>
             
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-link">
                  <AlertCircle size={16} />
               </div>
               <div>
@@ -228,7 +224,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
           </div>
         </div>
 
-      </main>
-    </div>
+      </div>
+    </>
   );
 }

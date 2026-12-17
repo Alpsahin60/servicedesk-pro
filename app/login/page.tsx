@@ -60,11 +60,11 @@ export default function LoginPage() {
           <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-brand to-primary" />
           
           <div className="mb-8 text-center flex flex-col items-center">
-            <div className="bg-primary/10 p-3 rounded-2xl mb-4 text-primary w-fit ring-1 ring-primary/20 shadow-[0_0_15px_rgba(var(--primary),0.2)]">
+            <div className="bg-primary/10 p-3 rounded-2xl mb-4 text-link w-fit ring-1 ring-primary/20 shadow-[0_0_15px_rgba(var(--primary),0.2)]">
               <Monitor size={32} strokeWidth={1.5} />
             </div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">
-              ServiceDesk <span className="text-primary font-normal">Pro</span>
+              ServiceDesk <span className="text-link font-normal">Pro</span>
             </h1>
             <p className="text-muted-foreground text-sm">
               Sign in to enterprise IT management
@@ -81,7 +81,7 @@ export default function LoginPage() {
             <div className="space-y-4">
               <div>
                 <div className="relative group">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors duration-200" size={18} />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-link transition-colors duration-200" size={18} />
                   <label htmlFor="email" className="sr-only">Email address</label>
                   <input
                     id="email"
@@ -98,7 +98,7 @@ export default function LoginPage() {
               </div>
               <div>
                 <div className="relative group">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors duration-200" size={18} />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-link transition-colors duration-200" size={18} />
                   <label htmlFor="password" className="sr-only">Password</label>
                   <input
                     id="password"

@@ -12,7 +12,7 @@ export function SignOutButton() {
       title="Sign out"
       className="w-10 h-10 rounded-full bg-secondary border border-border text-secondary-foreground flex items-center justify-center hover:bg-muted transition-colors group"
     >
-      <LogOut size={16} className="group-hover:text-primary transition-colors" aria-hidden="true" />
+      <LogOut size={16} className="group-hover:text-link transition-colors" aria-hidden="true" />
     </button>
   );
 }

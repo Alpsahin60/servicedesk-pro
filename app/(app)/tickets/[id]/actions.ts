@@ -97,6 +97,7 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
     where: { id: ticketId },
     select: {
       id: true, title: true, status: true, impact: true, urgency: true, priority: true, assigneeId: true,
+      assignee: { select: { name: true, email: true } },
       dueAt: true, resolvedAt: true, breachedAt: true, firstResponseAt: true, updatedAt: true,
     },
   })
@@ -123,11 +124,13 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
     }
   }
   // Mitarbeiterrolle nur prüfen, wenn sich die Zuweisung wirklich ändert (sonst blockiert eine veraltete Zuweisung jede Änderung).
+  let newAssigneeName: string | null = null
   if (assigneeChanged && newAssigneeId) {
     const assignee = await prisma.user.findFirst({
       where: { id: newAssigneeId, role: { in: ["AGENT", "ADMIN"] } },
-      select: { id: true },
+      select: { id: true, name: true, email: true },
     })
+    newAssigneeName = assignee ? assignee.name || assignee.email : null
     if (!assignee) return { error: "Invalid assignee.", code: "invalid", fieldErrors: { assigneeId: ["Invalid assignee"] } }
   }
 
@@ -166,7 +169,7 @@ export async function updateTicket(ticketId: string, _prev: FormState, formData:
           reason: input.reason, reasonCode: input.reasonCode, actorId: user.id,
         },
       })
-      await audit(tx, user.id, "ticket.assigned", "ticket", ticket.id, { from: ticket.assigneeId, to: newAssigneeId, reasonCode: input.reasonCode, reason: input.reason })
+      await audit(tx, user.id, "ticket.assigned", "ticket", ticket.id, { from: ticket.assigneeId, to: newAssigneeId, fromName: ticket.assignee?.name || ticket.assignee?.email || null, toName: newAssigneeName, reasonCode: input.reasonCode, reason: input.reason })
       if (newAssigneeId && newAssigneeId !== user.id) await notify(tx, newAssigneeId, `Ticket assigned to you: ${ticket.title}`, `/tickets/${ticket.id}`)
     }
     if (input.status !== ticket.status) {

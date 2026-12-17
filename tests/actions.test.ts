@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { createTicket } from "@/app/tickets/new/actions";
-import { addComment, updateTicket } from "@/app/tickets/[id]/actions";
+import { createTicket } from "@/app/(app)/tickets/new/actions";
+import { addComment, updateTicket } from "@/app/(app)/tickets/[id]/actions";
 import { createUser, form, loginAs, logout } from "./helpers";
 
 let aliceId: string, bobId: string, agentId: string, adminId: string, ticketId: string, categoryId: string, noTeamCategoryId: string, teamId: string;

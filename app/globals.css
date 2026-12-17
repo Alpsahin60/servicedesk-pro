@@ -32,6 +32,7 @@
 
     --radius: 0.75rem;
     --brand: 250 89% 65%;
+    --link: 221 83% 38%; /* Text- und Linkfarbe: auf hellem Grund dunkel genug (mind. 4.5:1) */
   }
 
   .dark {
@@ -64,6 +65,7 @@
     --ring: 250 89% 65%;
     
     --brand: 250 89% 65%;
+    --link: 250 95% 80%; /* auf dunklem Grund mind. 7:1, die Hauptfarbe selbst wäre nur 4.2:1 */
   }
 }
 
@@ -88,6 +90,7 @@
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
   --color-brand: hsl(var(--brand));
+  --color-link: hsl(var(--link));
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
