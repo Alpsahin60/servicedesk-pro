@@ -30,10 +30,14 @@ export function describeAudit(action: string, detailsJson: string): string {
       return `changed the assignee from ${str(d.fromName) || "nobody"} to ${str(d.toName) || "nobody"}${d.reason ? ` (${str(d.reason)})` : ""}`
     case "ticket.reopened_by_comment":
       return "reopened the ticket by replying"
+    case "time.added":
+      return `booked ${str(d.minutes)} minutes${d.billable ? " (billable)" : ""}`
     case "comment.added":
       return "added a comment"
     case "tickets.exported":
       return `exported ${str(d.count)} tickets as CSV`
+    case "time.exported":
+      return `exported ${str(d.count)} time entries as CSV`
     case "auth.login_success":
       return "signed in"
     case "auth.login_failed":

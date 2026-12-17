@@ -140,6 +140,7 @@ export async function exportTickets(user: CurrentUser, query: TicketQuery) {
       team: { select: { name: true } },
       creator: { select: { email: true } },
       assignee: { select: { name: true, email: true } },
+      timeEntries: { select: { minutes: true, billable: true } },
     },
   })
 }

@@ -11,6 +11,8 @@ import { publicUserSelect } from "@/lib/selects";
 import { isOverdue } from "@/lib/sla";
 import { PageHeader } from "@/components/PageHeader";
 import { describeAudit } from "@/lib/audit-text";
+import { TimeEntryForm } from "@/components/TimeEntryForm";
+import { formatMinutes } from "@/lib/time-entries";
 import { formatTicketNumber } from "@/lib/ticket-number";
 import { formatDateTime } from "@/lib/format";
 
@@ -44,7 +46,7 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
 
   // Zusatzdaten nur für Mitarbeiter und erst nach der Zugriffsprüfung, parallel geladen.
   const staffView = isStaff(user);
-  const [staff, activity, assignments] = staffView
+  const [staff, activity, assignments, timeEntries] = staffView
     ? await Promise.all([
         prisma.user.findMany({
           where: { role: { in: ["AGENT", "ADMIN"] } },
@@ -63,8 +65,15 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
           take: 20,
           select: { id: true, reason: true, reasonCode: true, automatic: true, createdAt: true, actor: { select: publicUserSelect } },
         }),
+        // Zeiterfassung ist intern: nur Mitarbeiter laden und sehen sie.
+        prisma.timeEntry.findMany({
+          where: { ticketId: ticket.id },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          select: { id: true, minutes: true, note: true, billable: true, createdAt: true, user: { select: publicUserSelect } },
+        }),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
   // Mitarbeiter, die nicht mehr in der Liste stehen (z. B. herabgestuft), bleiben als aktuelle Zuweisung auswählbar.
   const staffOptions = ticket.assignee && !staff.some((u) => u.id === ticket.assigneeId)
     ? [...staff, { id: ticket.assignee.id, name: ticket.assignee.name, email: ticket.assignee.email }]
@@ -110,6 +119,27 @@ export default async function TicketDetailsPage({ params }: { params: Promise<{ 
             
             <CommentForm ticketId={ticket.id} />
           </div>
+
+          {isStaff(user) && (
+            <section aria-labelledby="time-heading" className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">
+              <h2 id="time-heading" className="font-semibold text-lg border-b border-border pb-3 mb-4">
+                Time <span className="text-sm font-normal text-muted-foreground">· {formatMinutes(timeEntries.reduce((s, t) => s + t.minutes, 0))} total, {formatMinutes(timeEntries.filter((t) => t.billable).reduce((s, t) => s + t.minutes, 0))} billable</span>
+              </h2>
+              {timeEntries.length === 0 ? (
+                <p className="text-sm text-muted-foreground mb-4">No time booked yet.</p>
+              ) : (
+                <ul className="mb-4 space-y-1 text-sm">
+                  {timeEntries.map((t) => (
+                    <li key={t.id} className="text-muted-foreground">
+                      <span className="text-foreground font-medium">{formatMinutes(t.minutes)}</span>
+                      {t.billable ? "" : " (not billable)"} · {t.note} · {t.user.name || t.user.email}, <time dateTime={t.createdAt.toISOString()} className="text-xs">{formatDateTime(t.createdAt)}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <TimeEntryForm ticketId={ticket.id} />
+            </section>
+          )}
 
           {isStaff(user) && (
             <section aria-labelledby="activity-heading" className="bg-card glass-card border border-border p-6 rounded-2xl shadow-sm">

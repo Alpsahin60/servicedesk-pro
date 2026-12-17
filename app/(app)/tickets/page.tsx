@@ -57,6 +57,11 @@ export default async function TicketsPage({ searchParams }: { searchParams: Sear
             <a href={ticketHref(query, { page: undefined }).replace("/tickets", "/api/tickets/export")} download className="flex items-center gap-2 border border-border hover:bg-muted text-foreground px-4 py-2 rounded-xl transition-colors text-sm">
               <Download size={16} aria-hidden="true" /> Export CSV
             </a>
+            {staffView && (
+              <a href="/api/time/export" download className="flex items-center gap-2 border border-border hover:bg-muted text-foreground px-4 py-2 rounded-xl transition-colors text-sm">
+                <Download size={16} aria-hidden="true" /> Export time
+              </a>
+            )}
             <Link href="/tickets/new" className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-white px-4 py-2 rounded-xl transition-all shadow-sm text-sm">
               <PlusCircle size={16} aria-hidden="true" /> New ticket
             </Link>

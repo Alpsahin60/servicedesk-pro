@@ -45,6 +45,9 @@ export async function GET(request: NextRequest) {
     { header: "created_at", value: (t) => t.createdAt },
     { header: "due_at", value: (t) => t.dueAt },
     { header: "resolved_at", value: (t) => t.resolvedAt },
+    // Zeiten sind intern: normale Benutzer erhalten diese Spalten leer.
+    { header: "minutes_total", value: (t) => (user.role === "USER" ? "" : t.timeEntries.reduce((s, e) => s + e.minutes, 0)) },
+    { header: "minutes_billable", value: (t) => (user.role === "USER" ? "" : t.timeEntries.filter((e) => e.billable).reduce((s, e) => s + e.minutes, 0)) },
   ])
 
   return new NextResponse("\uFEFF" + csv, {
