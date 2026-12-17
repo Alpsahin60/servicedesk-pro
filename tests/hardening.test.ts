@@ -153,7 +153,7 @@ describe("Seed-Skript", () => {
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it("ist wiederholbar, legt Tickets nur einmal an und das ausgegebene Passwort gilt", async () => {
-    execSync("npx prisma db push --skip-generate", { env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" });
+    execSync("npx prisma migrate deploy", { env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" });
     const first = run();
     const second = run();
     const password = /shown once\): (\S+)/.exec(second)?.[1];
@@ -182,5 +182,62 @@ describe("Seed-Skript", () => {
 
   it("weigert sich in Produktion", () => {
     expect(() => run({ NODE_ENV: "production" })).toThrow();
+  });
+});
+
+describe("Sitzungs-Callbacks von NextAuth", () => {
+  const { jwt, session } = authOptions.callbacks!;
+
+  it("jwt setzt Rolle und Anmeldezeitpunkt nur beim Anmelden und überschreibt ihn bei Erneuerungen nie", async () => {
+    const first = await jwt!({ token: { sub: "u1" }, user: { id: "u1", role: "AGENT" } } as never);
+    expect(first.role).toBe("AGENT");
+    const loginAt = first.loginAt!;
+    expect(Math.abs(Date.now() - loginAt)).toBeLessThan(5000);
+    await new Promise((r) => setTimeout(r, 15));
+    const refreshed = await jwt!({ token: first } as never); // spätere Session-Abfrage ohne user
+    expect(refreshed.loginAt).toBe(loginAt);
+  });
+
+  it("session übernimmt Kennung, Rolle und Anmeldezeitpunkt, aber nie ein Passwort", async () => {
+    const result = await session!({ session: { user: { name: "A" } }, token: { sub: "u1", role: "USER", loginAt: 123, password: "x" } } as never);
+    expect(result).toMatchObject({ loginAt: 123, user: { id: "u1", role: "USER" } });
+    expect(JSON.stringify(result)).not.toContain("password");
+  });
+});
+
+describe("Seiten ohne Passwort-Hash", () => {
+  it("die Admin-Seite gibt keinen Hash aus, auch wenn Benutzer einen haben", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const Admin = (await import("@/app/(app)/admin/page")).default;
+    await prisma.user.update({ where: { id: aliceId }, data: { password: "$2b$12$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ0123" } });
+    loginAs(adminId, "ADMIN");
+    const html = renderToStaticMarkup(await Admin());
+    expect(html).toContain("hd-alice@example.test");
+    expect(html).not.toContain("$2b$");
+    expect(html).not.toContain("abcdefghijklmnopqrstuv");
+  });
+});
+
+describe("Sicherheits-Header", () => {
+  it("next.config setzt alle Header und verrät kein X-Powered-By", async () => {
+    const config = (await import("../next.config")).default;
+    const rules = await config.headers!();
+    const keys = rules[0].headers.map((h) => h.key);
+    for (const k of ["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy", "Strict-Transport-Security", "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy"]) {
+      expect(keys).toContain(k);
+    }
+    expect(rules[0].headers.find((h) => h.key === "X-Frame-Options")?.value).toBe("DENY");
+    expect(config.poweredByHeader).toBe(false);
+  });
+});
+
+describe("Mengenbegrenzung Kommentare", () => {
+  it("weist den 61. Kommentar innerhalb einer Stunde ab", async () => {
+    const spammer = await createUser("hd-comments@example.test", "USER");
+    const t = await prisma.ticket.create({ data: { title: "Kommentar-Limit", description: "x", creatorId: spammer.id } });
+    await prisma.comment.createMany({ data: Array.from({ length: 60 }, () => ({ content: "c", ticketId: t.id, authorId: spammer.id })) });
+    loginAs(spammer.id, "USER");
+    expect(await addComment(t.id, {}, form({ content: "Nummer 61" }))).toMatchObject({ code: "rate_limited" });
+    expect(await prisma.comment.count({ where: { ticketId: t.id } })).toBe(60);
   });
 });

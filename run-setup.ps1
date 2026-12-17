@@ -1,5 +1,5 @@
-Write-Host "Updating database schema..."
-npx prisma db push
+Write-Host "Applying database migrations..."
+npx prisma migrate deploy
 Write-Host "Generating prisma client..."
 npx prisma generate
 Write-Host "Seeding data..."

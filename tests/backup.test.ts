@@ -22,7 +22,7 @@ import {
   type TableCounts,
 } from "@/lib/backup";
 
-// prisma db push und die Skript-Aufrufe brauchen einige Sekunden.
+// prisma migrate deploy und die Skript-Aufrufe brauchen einige Sekunden.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 // Diese Tests benutzen NIE die gemeinsame Test-Datenbank aus vitest.config.ts: eigene Dateien in einem
@@ -63,7 +63,7 @@ beforeAll(async () => {
   sourceFile = path.join(workDir, "source.db");
 
   // Schema wie in tests/global-setup.ts, aber in eine eigene Datei.
-  execSync("npx prisma db push --skip-generate", {
+  execSync("npx prisma migrate deploy", {
     stdio: "pipe",
     cwd: ROOT,
     env: { ...process.env, DATABASE_URL: urlFor(sourceFile) },
